@@ -72,6 +72,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
   <button data-t="vote" onclick="go('vote')">猜冠軍</button>
   <button data-t="chat" onclick="go('chat')">大廳聊天</button>
   <button data-t="add" onclick="go('add')">新增交易員</button>
+  <button data-t="notify" onclick="go('notify')">⚙️ 交易員管理</button>
   <button data-t="hof" onclick="go('hof')">殿堂・行事曆</button>
 </nav>
 
@@ -208,6 +209,15 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
     <div class="note">新交易員會先跑回測，之後從下一根 K 棒開始與其他交易員同場比績效。</div>
   </section>
 
+  <section id="s-notify" class="sec">
+    <h2>⚙️ 交易員管理　推播與增刪</h2>
+    <div class="row" style="margin-bottom:8px"><span id="notifyCount" class="note"></span><span><button class="ghost" onclick="setNotifyAll(true)">全部推播</button> <button class="ghost" onclick="setNotifyAll(false)">全部取消</button></span></div>
+    <div class="wrap"><table>
+      <thead><tr><th>交易員</th><th>風格</th><th>本季報酬</th><th>推播</th><th>操作</th></tr></thead>
+      <tbody id="mgBody"></tbody>
+    </table></div>
+    <div class="note">勾選即時生效，不需重新上傳。刪除交易員會移除其績效紀錄，若有持倉不會發送平倉通知。推播設定保存在這個瀏覽器中。新增的交易員預設不推播，可在此勾選。</div>
+  </section>
   <section id="s-hof" class="sec">
     <h2>歷屆冠軍榜</h2>
     <div class="row"><button class="btn" onclick="seasonEnd()">結束本季並封存冠軍</button><span id="hofMsg" class="note"></span></div>
@@ -555,6 +565,7 @@ function go(id){
   if(id==='cmp')renderCmpList();
   if(id==='chat')renderChat();
   if(id==='hof')renderHOF();
+  if(id==='notify')renderNotify();
   if(id==='vote')renderVote();
   if(id==='quiz')renderQuiz();
   if(id==='bt')renderBT();
@@ -563,14 +574,39 @@ function go(id){
 }
 function refresh(){
   renderTicker();renderLobby();renderBoard();renderBT();renderCmp();renderMarket();renderFolSum();renderQuiz();
+  if(document.querySelector('#s-notify').classList.contains('on'))renderNotify();
 }
 let paused=false;
 const TG_RELAY = 'https://taifex-line-relay.vulxk2u4210.workers.dev/';
 const RELAY_SECRET = 'k7x_92Lqk7x_92Lqk7x_92Lqk7x_92Lqk7x_92Lqk7x_92Lqk7x_92Lqk7x_92Lqk7x_92Lqk7x_92Lq';
-const NOTIFY_IDS = [0, 4];   // 要推播的交易員編號（0 為第一位），建議只選幾位
+/* ===== 推播名單（可在「交易員管理」勾選，保存在瀏覽器） ===== */
+const NOTIFY_KEY='taifex_notify_ids';
+let NOTIFY=new Set([0,4]);
+function loadNotify(){try{const v=JSON.parse(localStorage.getItem(NOTIFY_KEY));if(Array.isArray(v))NOTIFY=new Set(v)}catch(e){}}
+function saveNotify(){try{localStorage.setItem(NOTIFY_KEY,JSON.stringify([...NOTIFY]))}catch(e){}}
+function toggleNotify(k,on){on?NOTIFY.add(k):NOTIFY.delete(k);saveNotify();renderNotify()}
+function setNotifyAll(on){NOTIFY=new Set(on?TR.map(t=>t.k):[]);saveNotify();renderNotify()}
+function renderNotify(){
+  $('#mgBody').innerHTML=TR.map(t=>{const s=t.stats();return `<tr><td>${t.d.e} ${t.d.n}</td><td>${t.d.s}</td><td class="${cls(s.ret)}">${pct(s.ret)}</td><td><input type="checkbox" ${NOTIFY.has(t.k)?'checked':''} onchange="toggleNotify(${t.k},this.checked)"></td><td><button class="ghost" onclick="removeTrader(${t.k})">刪除</button></td></tr>`}).join('');
+  $('#notifyCount').textContent=`共 ${TR.length} 位交易員，推播 ${TR.filter(t=>NOTIFY.has(t.k)).length} 位`;
+}
+function removeTrader(k){
+  const name=TR[k]?TR[k].d.n:'';
+  if(!confirm(`確定要刪除「${name}」嗎？其績效紀錄會一併移除。`))return;
+  TR.splice(k,1);
+  TR.forEach((t,i)=>t.k=i);
+  const remap=o=>o===k?null:(o>k?o-1:o);
+  NOTIFY=new Set([...NOTIFY].map(remap).filter(x=>x!==null));
+  CMP=CMP.map(remap).filter(x=>x!==null);
+  const nf={};Object.entries(FOL).forEach(([o,v])=>{const n=remap(+o);if(n!==null)nf[n]=v});FOL=nf;
+  const nv={};Object.entries(VOTE).forEach(([o,v])=>{const n=remap(+o);if(n!==null)nv[n]=v});VOTE=nv;
+  if(myVote!==null)myVote=remap(myVote);
+  saveNotify();
+  renderCmpList();renderFollow();renderNotify();renderVote();refresh();
+}
 
 function notifyLine(t, prev, px) {
-  if (!NOTIFY_IDS.includes(t.k) || prev === t.pos) return;
+  if (!NOTIFY.has(t.k) || prev === t.pos) return;
   let msg;
   if (t.pos === 0) msg = `${t.d.e} ${t.d.n}｜平倉 @ ${fmt(px)}（原${posTxt(prev)}）`;
   else msg = `${t.d.e} ${t.d.n}｜${t.pos > 0 ? '買進做多' : '賣出做空'} 台指期 @ ${fmt(px)}｜止損 ${fmt(t.stop)}`;
@@ -578,7 +614,9 @@ function notifyLine(t, prev, px) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: '[模擬] ' + msg, secret: RELAY_SECRET }),
-  }).catch(() => {});
+  })
+    .then(r => r.text().then(t => console.log('TG 推播:', r.status, t)))
+    .catch(e => console.error('TG 推播失敗:', e));
 }
 function tick(){
   const bar=genBar();
@@ -589,7 +627,7 @@ function tick(){
   refresh();
 }
 $('#btw').value=String(BT_DEF);
-renderCmpList();renderHOF();newQ();
+loadNotify();renderCmpList();renderHOF();renderNotify();newQ();
 refresh();
 setInterval(()=>{if(!paused)tick()},2000);
 </script>

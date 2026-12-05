@@ -565,9 +565,26 @@ function refresh(){
   renderTicker();renderLobby();renderBoard();renderBT();renderCmp();renderMarket();renderFolSum();renderQuiz();
 }
 let paused=false;
+const TG_RELAY = 'https://taifex-line-relay.vulxk2u4210.workers.dev/';
+const RELAY_SECRET = '7900015040';
+const NOTIFY_IDS = [0, 3];   // 要推播的交易員編號（0 為第一位），建議只選幾位
+
+function notifyLine(t, prev, px) {
+  if (!NOTIFY_IDS.includes(t.k) || prev === t.pos) return;
+  let msg;
+  if (t.pos === 0) msg = `${t.d.e} ${t.d.n}｜平倉 @ ${fmt(px)}（原${posTxt(prev)}）`;
+  else msg = `${t.d.e} ${t.d.n}｜${t.pos > 0 ? '買進做多' : '賣出做空'} 台指期 @ ${fmt(px)}｜止損 ${fmt(t.stop)}`;
+  fetch(TG_RELAY, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: '[模擬] ' + msg, secret: RELAY_SECRET }),
+  }).catch(() => {});
+}
 function tick(){
   const bar=genBar();
+  const prev=TR.map(t=>t.pos);
   TR.forEach(t=>t.step(bar.i));
+  TR.forEach((t,k)=>{ if(prev[k]!==undefined && prev[k]!==t.pos) notifyLine(t, prev[k], bar.c); });
   resolveQ();
   refresh();
 }

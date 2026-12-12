@@ -1317,23 +1317,38 @@ async function pullReal(){
     setStatus('真實行情讀取失敗：'+e.message+'（請確認後端是否運行）');
   }finally{REAL_BUSY=false}
 }
+/* 台指期交易時段（台灣時間）：日盤 08:45–13:45；夜盤 15:00–次日 05:00（週一至週五） */
+function inTradingHours(){
+  const d=new Date(Date.now()+8*3600e3);
+  const wd=d.getUTCDay(),m=d.getUTCHours()*60+d.getUTCMinutes();
+  const day=wd>=1&&wd<=5&&m>=525&&m<825;
+  const night=(wd>=1&&wd<=5&&m>=900)||(wd>=2&&wd<=6&&m<300);
+  return day||night;
+}
+let OFFHOURS_FETCHED=false;
 function tick(){
-  if(REAL_ON){pullReal();return}
-  const bar=genBar();
-  stepAll(bar.i,bar.c);
-  resolveQ();
-  refresh();
+  if(!REAL_ON)return;               // 沒有真實資料時不產生模擬 K 棒
+  if(inTradingHours()){OFFHOURS_FETCHED=false;pullReal();return}
+  if(!OFFHOURS_FETCHED){            // 非交易時段：只取一次
+    OFFHOURS_FETCHED=true;
+    pullReal();
+    setStatus('非交易時段｜已取得一次資料，開盤後自動更新');
+  }
 }
 $('#btw').value=String(BT_DEF);
 loadNotify();renderCmpList();renderHOF();renderNotify();newQ();
 refresh();
+async function tryLoad(){
+  try{await loadReal();refresh();
+    if(!inTradingHours()){OFFHOURS_FETCHED=true;setStatus('非交易時段｜已取得一次資料，開盤後自動更新')}
+  }
+  catch(e){setStatus('真實行情讀取失敗：'+e.message+'（每 10 秒自動重試）')}
+}
 (async()=>{
-  if(REAL_API.url){
-    try{await loadReal()}
-    catch(e){setStatus('真實行情讀取失敗，改用模擬行情：'+e.message)}
-  }else setStatus('目前為模擬行情（尚未設定後端網址 REAL_API.url）');
-  refresh();
-  setInterval(()=>{if(!paused)tick()},REAL_ON?10000:2000);
+  if(!REAL_API.url){setStatus('尚未設定後端網址 REAL_API.url，目前沒有真實資料');return}
+  setStatus('連線後端中…');
+  await tryLoad();
+  setInterval(()=>{if(paused)return;if(REAL_ON)tick();else tryLoad()},10000);
 })();
 setInterval(wander,2800);
 </script>

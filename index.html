@@ -214,6 +214,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
   <h1>🇹🇼 台指期 AI 交易大廳</h1>
   <div class="sub">20 位策略交易員・各 NT$500,000 模擬資金・TX 每點 200 元・模擬行情，非真實下單，非投資建議</div>
   <div id="ticker"></div>
+  <div id="dataStatus" class="note" style="margin-top:4px"></div>
 </header>
 <nav>
   <button data-t="lobby" class="on" onclick="go('lobby')">大廳</button>
@@ -1268,18 +1269,72 @@ function notifyLine(t, prev, px) {
     .then(r => r.text().then(t => console.log('TG 推播:', r.status, t)))
     .catch(e => console.error('TG 推播失敗:', e));
 }
-function tick(){
-  const bar=genBar();
+/* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
+const REAL_API={url:'https://vulxk:8000/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
+function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
+function stepAll(i,c){
   const prev=TR.map(t=>t.pos);
-  TR.forEach(t=>t.step(bar.i));
-  TR.forEach((t,k)=>{ if(prev[k]!==undefined && prev[k]!==t.pos){ notifyLine(t, prev[k], bar.c); actSay(t); } });
+  TR.forEach(t=>t.step(i));
+  TR.forEach((t,k)=>{ if(prev[k]!==undefined && prev[k]!==t.pos){ notifyLine(t, prev[k], c); actSay(t); } });
+}
+/* 把真實 1 分 K 整理成：m1（1 分，i 為絕對分鐘序號）與 bars（完整 5 分 K，i 為陣列索引） */
+function buildBars(raw){
+  const m1=raw.map(b=>({i:Math.floor(b.t/60000),o:b.o,h:b.h,l:b.l,c:b.c,v:b.v}));
+  const groups=new Map();
+  m1.forEach(x=>{
+    const k=Math.floor(x.i/5);let g=groups.get(k);
+    if(!g){g={o:x.o,h:x.h,l:x.l,c:x.c,v:x.v,n:1};groups.set(k,g)}
+    else{g.h=Math.max(g.h,x.h);g.l=Math.min(g.l,x.l);g.c=x.c;g.v+=x.v;g.n++}
+  });
+  const bars=[...groups.values()].filter(g=>g.n===5).map((g,j)=>({i:j,o:g.o,h:g.h,l:g.l,c:g.c,v:g.v}));
+  return {m1,bars};
+}
+async function fetchReal(days){
+  const res=await fetch(`${REAL_API.url}?days=${days}`,{cache:'no-store'});
+  if(!res.ok) throw new Error('後端 HTTP '+res.status);
+  const data=await res.json();
+  if(data.error) throw new Error(data.error);
+  return data.bars||[];
+}
+async function loadReal(){
+  const raw=await fetchReal(3);
+  const {m1,bars}=buildBars(raw);
+  if(bars.length<WARM+10) throw new Error('歷史完整 5 分 K 不足（'+bars.length+' 根）');
+  M.m1=m1;M.bars=bars;REAL_ON=true;LAST_STEP=bars.length-1;
+  TR.forEach(t=>{t.reset();t.bt=runBT(t.d,btEnd)});
+  setStatus(`真實行情｜1 分 K ${m1.length} 根，完整 5 分 K ${bars.length} 根`);
+}
+async function pullReal(){
+  if(REAL_BUSY)return;REAL_BUSY=true;
+  try{
+    const {m1,bars}=buildBars(await fetchReal(3));
+    M.m1=m1;M.bars=bars;
+    for(let j=LAST_STEP+1;j<bars.length;j++){stepAll(j,bars[j].c);LAST_STEP=j}
+    setStatus(`真實行情｜更新於 ${new Date().toLocaleTimeString('zh-TW')}｜1 分 K ${m1.length} 根`);
+    resolveQ();refresh();
+  }catch(e){
+    setStatus('真實行情讀取失敗：'+e.message+'（請確認後端是否運行）');
+  }finally{REAL_BUSY=false}
+}
+function tick(){
+  if(REAL_ON){pullReal();return}
+  const bar=genBar();
+  stepAll(bar.i,bar.c);
   resolveQ();
   refresh();
 }
 $('#btw').value=String(BT_DEF);
 loadNotify();renderCmpList();renderHOF();renderNotify();newQ();
 refresh();
-setInterval(()=>{if(!paused)tick()},2000);
+(async()=>{
+  if(REAL_API.url){
+    try{await loadReal()}
+    catch(e){setStatus('真實行情讀取失敗，改用模擬行情：'+e.message)}
+  }else setStatus('目前為模擬行情（尚未設定後端網址 REAL_API.url）');
+  refresh();
+  setInterval(()=>{if(!paused)tick()},REAL_ON?10000:2000);
+})();
 setInterval(wander,2800);
 </script>
 </body>

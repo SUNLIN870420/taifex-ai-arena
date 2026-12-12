@@ -207,13 +207,16 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
 .subrow .note{min-width:44px}
 #subSel{min-width:140px}
 .kbox canvas{cursor:crosshair;touch-action:pan-y}
+.tkrow{display:flex;align-items:center;gap:12px}
+.tkrow #ticker{flex:1;min-width:0}
+.rinfo{flex:none;font-size:12px;color:var(--acc);white-space:nowrap}
 </style>
 </head>
 <body>
 <header>
   <h1>🇹🇼 台指期 AI 交易大廳</h1>
   <div class="sub">20 位策略交易員・各 NT$500,000 模擬資金・TX 每點 200 元・模擬行情，非真實下單，非投資建議</div>
-  <div id="ticker"></div>
+  <div class="tkrow"><div id="ticker"></div><div id="refreshInfo" class="rinfo"></div></div>
   <div id="dataStatus" class="note" style="margin-top:4px"></div>
 </header>
 <nav>
@@ -1273,6 +1276,10 @@ function notifyLine(t, prev, px) {
 const REAL_API={url:'https://promo-spouse-courts-postcard.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
+function setRefresh(){
+  const e=document.getElementById('refreshInfo');if(!e)return;
+  e.textContent=!REAL_ON?'讀取中…':(inTradingHours()?'每 10 秒更新':'非交易時段｜只取一次');
+}
 function stepAll(i,c){
   const prev=TR.map(t=>t.pos);
   TR.forEach(t=>t.step(i));
@@ -1318,15 +1325,19 @@ async function pullReal(){
   }finally{REAL_BUSY=false}
 }
 /* 台指期交易時段（台灣時間）：日盤 08:45–13:45；夜盤 15:00–次日 05:00（週一至週五） */
+/* 國定假日（請依當年行事曆填入 YYYY-MM-DD，這些日子只取一次資料） */
+const HOLIDAYS=[];
 function inTradingHours(){
   const d=new Date(Date.now()+8*3600e3);
   const wd=d.getUTCDay(),m=d.getUTCHours()*60+d.getUTCMinutes();
+  if(HOLIDAYS.includes(d.toISOString().slice(0,10)))return false;
   const day=wd>=1&&wd<=5&&m>=525&&m<825;
   const night=(wd>=1&&wd<=5&&m>=900)||(wd>=2&&wd<=6&&m<300);
   return day||night;
 }
 let OFFHOURS_FETCHED=false;
 function tick(){
+  setRefresh();
   if(!REAL_ON)return;               // 沒有真實資料時不產生模擬 K 棒
   if(inTradingHours()){OFFHOURS_FETCHED=false;pullReal();return}
   if(!OFFHOURS_FETCHED){            // 非交易時段：只取一次
@@ -1339,7 +1350,7 @@ $('#btw').value=String(BT_DEF);
 loadNotify();renderCmpList();renderHOF();renderNotify();newQ();
 refresh();
 async function tryLoad(){
-  try{await loadReal();refresh();
+  try{await loadReal();refresh();setRefresh();
     if(!inTradingHours()){OFFHOURS_FETCHED=true;setStatus('非交易時段｜已取得一次資料，開盤後自動更新')}
   }
   catch(e){setStatus('真實行情讀取失敗：'+e.message+'（每 10 秒自動重試）')}
@@ -1348,7 +1359,7 @@ async function tryLoad(){
   if(!REAL_API.url){setStatus('尚未設定後端網址 REAL_API.url，目前沒有真實資料');return}
   setStatus('連線後端中…');
   await tryLoad();
-  setInterval(()=>{if(paused)return;if(REAL_ON)tick();else tryLoad()},10000);
+  setInterval(()=>{if(paused)return;setRefresh();if(REAL_ON)tick();else tryLoad()},10000);
 })();
 setInterval(wander,2800);
 </script>

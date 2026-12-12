@@ -1270,7 +1270,7 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://vulxk:8000/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://taifex-line-relay.vulxk2u4210.workers.dev/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function stepAll(i,c){

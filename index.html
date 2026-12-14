@@ -545,13 +545,19 @@ S0.forEach(d=>addTraderDef(d));
 
 /* ========== 畫圖 ========== */
 function fit(cv){const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.font='11px sans-serif';return g}
+/* 時間設定：後端時間戳為 UTC 時設為 true（台北 = UTC+8）；若已是台北時間改為 false */
+const SRC_IS_UTC=true;
+const TZM=SRC_IS_UTC?480:0;   // 來源時間轉台北時間的分鐘數
 const TFS=[['1','1分',1],['5','5分',5],['15','15分',15],['30','30分',30],['60','60分',60],['D','1日',300]];
 let TFSEL=new Set(['5']);
 function series(mins){
+  const dayMode=mins===300;                              // 1 日：以台北日曆日分組
+  const keyOf=m=>dayMode?Math.floor((m+TZM)/1440):Math.floor(m/mins);
+  const startOf=k=>dayMode?k*1440-TZM:k*mins;
   const out=[];let cur=null,ck=-1;
   for(const x of M.m1){
-    const key=Math.floor(x.i/mins);
-    if(key!==ck){if(cur)out.push(cur);cur={i:key,o:x.o,h:x.h,l:x.l,c:x.c,v:x.v};ck=key}
+    const key=keyOf(x.i);
+    if(key!==ck){if(cur)out.push(cur);cur={i:key,t:startOf(key),o:x.o,h:x.h,l:x.l,c:x.c,v:x.v};ck=key}
     else{cur.h=Math.max(cur.h,x.h);cur.l=Math.min(cur.l,x.l);cur.c=x.c;cur.v+=x.v}
   }
   if(cur)out.push(cur);
@@ -731,7 +737,7 @@ function drawSub(cv,full,key){
   const res=SUBF[key](full,IPARAM[key]);
   const AX=56,plotW=W-AX;
   const N=60,cw=plotW/N,start=Math.max(0,full.length-N),off=N-(full.length-start);
-  const mins=+cv.dataset.mins||1,keysS=full.slice(start).map(x=>x.i*mins);cv._geo={cw,off,n:keysS.length,keys:keysS};
+  const keysS=full.slice(start).map(x=>x.t);cv._geo={cw,off,n:keysS.length,keys:keysS};
   const hk=HOVER?keysS.indexOf(HOVER.t):-1;
   const vis=res.lines.map(L=>L.v.slice(start));
   let hi=-Infinity,lo=Infinity;
@@ -797,7 +803,7 @@ function drawCandle(cv,full,label){
   const N=60,b=full.slice(-N);if(!b.length||!W)return;
   const AX=56,plotW=W-AX;
   const start=full.length-b.length,off=N-b.length,cw=plotW/N;
-  const mins=+cv.dataset.mins||1,keys=b.map(x=>x.i*mins);cv._geo={cw,off,n:b.length,keys};
+  const keys=b.map(x=>x.t);cv._geo={cw,off,n:b.length,keys};
   const volOn=INDSEL.has('vol'),volH=volOn?H*0.22:0,top=10,bot=H-volH-18;
   const C=full.map(x=>x.c),ov=[];
   if(INDSEL.has('ma'))IPARAM.ma.forEach((n,i)=>ov.push({v:smaArr(C,Math.round(n)).slice(start),c:MACOL[i]}));
@@ -838,7 +844,7 @@ function drawCandle(cv,full,label){
   b.forEach((x,k)=>{
     const abs=start+k;if(abs%10!==0)return;
     const cx=(off+k)*cw+cw/2;if(cx<18||cx>plotW-18)return;
-    const tp=keys[k]+480;                       // 分鐘序號 + UTC+8（台北）
+    const tp=keys[k]+TZM;                       // 開始時間（分鐘）轉台北時間
     const hh=String(Math.floor(tp/60)%24).padStart(2,'0'),mm=String(tp%60).padStart(2,'0');
     g.strokeStyle='rgba(139,150,176,.35)';g.beginPath();g.moveTo(cx,H-13);g.lineTo(cx,H-10);g.stroke();
     g.fillStyle='#8b96b0';g.fillText(`${hh}:${mm}`,cx,H-2);
@@ -949,6 +955,15 @@ function bindKlines(box){
   box.addEventListener('pointerleave',()=>{if(HOVER){HOVER=null;scheduleRedraw()}});
 }
 function drawKlines(){
+  if(!REAL_ON){                       // 未取得真實資料：不畫模擬 K 棒
+    TFS.forEach(x=>{
+      if(!TFSEL.has(x[0]))return;
+      const cv=document.getElementById('kc_'+x[0]);if(!cv)return;
+      const g=fit(cv),W=cv.clientWidth,H=cv.clientHeight;g.clearRect(0,0,W,H);
+      g.fillStyle='#8b96b0';g.textAlign='center';g.fillText('等待真實資料…',W/2,H/2);g.textAlign='left';
+    });
+    return;
+  }
   ensureKlines();
   const box0=$('#klines');if(box0)bindKlines(box0);
   if(!$('#tfBtns').innerHTML)renderTFBtns();
@@ -1363,7 +1378,7 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://lan-hollow-designer-meyer.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://assumes-wallpapers-new-counters.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){

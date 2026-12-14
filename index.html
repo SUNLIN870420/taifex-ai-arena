@@ -210,12 +210,15 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
 .tkrow{display:flex;align-items:center;gap:12px}
 .tkrow #ticker{flex:1;min-width:0}
 .rinfo{flex:none;font-size:12px;color:var(--acc);white-space:nowrap}
+.rules .rline{margin:6px 0;font-size:13px;line-height:1.6}
+.rules .rk{display:inline-block;min-width:72px;margin-right:8px;font-weight:700;color:var(--acc)}
+.rules .rk.up{color:var(--up)}.rules .rk.dn{color:var(--dn)}
 </style>
 </head>
 <body>
 <header>
   <h1>🇹🇼 台指期 AI 交易大廳</h1>
-  <div class="sub">20 位策略交易員・各 NT$500,000 模擬資金・TX 每點 200 元・模擬行情，非真實下單，非投資建議</div>
+  <div class="sub">20 位策略交易員・各 NT$1,000,000 模擬資金・TX 每點 200 元・模擬行情，非真實下單，非投資建議</div>
   <div class="tkrow"><div id="ticker"></div><div id="refreshInfo" class="rinfo"></div></div>
   <div id="dataStatus" class="note" style="margin-top:4px"></div>
 </header>
@@ -266,13 +269,14 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
         <select id="sortBy" onchange="renderBoard()">
           <option value="ret">報酬率</option>
           <option value="win">勝率</option>
+          <option value="exp">每筆期望值</option>
           <option value="pf">獲利因子</option>
           <option value="n">交易次數</option>
         </select>
       </label>
     </div>
     <div class="wrap"><table>
-      <thead><tr><th>名次</th><th>交易員</th><th>風格</th><th>部位</th><th>報酬</th><th>勝率</th><th>筆數</th><th>PF</th><th>最大回撤</th></tr></thead>
+      <thead><tr><th>名次</th><th>交易員</th><th>風格</th><th>部位</th><th>報酬</th><th>勝率</th><th>筆數</th><th>每筆期望值(元)</th><th>PF</th><th>最大回撤</th></tr></thead>
       <tbody id="boardBody"></tbody>
     </table></div>
   </section>
@@ -289,7 +293,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
       <button class="btn" onclick="btRun()">重新回測</button>
     </div>
     <div class="wrap"><table>
-      <thead><tr><th>名次</th><th>交易員</th><th>回測勝率</th><th>回測報酬</th><th>筆數</th><th>PF</th><th>最大回撤</th></tr></thead>
+      <thead><tr><th>名次</th><th>交易員</th><th>回測勝率</th><th>回測報酬</th><th>筆數</th><th>每筆期望值(元)</th><th>PF</th><th>最大回撤</th></tr></thead>
       <tbody id="btBody"></tbody>
     </table></div>
     <div class="note">樣本數少的勝率不具統計意義，請同時看筆數與回撤。回測使用模擬行情，結果不代表未來表現。</div>
@@ -306,10 +310,11 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
   </section>
 
   <section id="s-follow" class="sec">
-    <h2>我的 AI 跟單　模擬資金 NT$500,000</h2>
-    <div class="note">為每位交易員分配比例（%），合計不超過 100%，剩餘為現金。依各交易員本季報酬計算你的跟單報酬。</div>
+    <h2>我的 AI 跟單　模擬資金 NT$1,000,000</h2>
+    <div class="note">為每位交易員分配金額（NT$），0 表示不跟單。損益依各交易員的本季報酬率與你分配的金額計算。</div>
+    <div class="row" style="margin:8px 0"><button class="btn" onclick="followAll(1000000)">全部各分配 100 萬</button><button class="ghost" onclick="followAll(0)">全部清空</button></div>
     <div class="wrap" style="margin-top:8px"><table>
-      <thead><tr><th>交易員</th><th>本季報酬</th><th>分配 %</th><th>貢獻</th></tr></thead>
+      <thead><tr><th>交易員</th><th>本季報酬</th><th>分配金額(NT$)</th><th>損益(NT$)</th></tr></thead>
       <tbody id="folBody"></tbody>
     </table></div>
     <div class="box" id="folSum"></div>
@@ -402,7 +407,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
 <script>
 /* ========== 工具 ========== */
 const $=s=>document.querySelector(s);
-const CAP=500000,PV=200,FEE=100,SLIP=1,WARM=120,BT_DEF=1200,SESSION=60;
+const CAP=1000000,PV=200,FEE=100,SLIP=1,WARM=120,BT_DEF=1200,SESSION=60;
 const fmt=(n,d=0)=>Number(n).toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
 const pct=n=>(n>=0?'+':'')+n.toFixed(2)+'%';
 const cls=n=>n>=0?'up':'dn';
@@ -526,7 +531,7 @@ class Trader{
     const gw=w.reduce((a,x)=>a+x.pnl,0),gl=-t.filter(x=>x.pnl<=0).reduce((a,x)=>a+x.pnl,0);
     let pk=0,mdd=0;for(const e of this.eq){pk=Math.max(pk,e);mdd=Math.max(mdd,pk-e)}
     const pnl=this.eq.length?this.eq[this.eq.length-1]:0;
-    return{n,win:n?w.length/n*100:0,pnl,ret:pnl/CAP*100,pf:gl>0?gw/gl:(gw>0?99:0),mdd,pos:this.pos}
+    return{n,win:n?w.length/n*100:0,pnl,ret:pnl/CAP*100,pf:gl>0?gw/gl:(gw>0?99:0),mdd,pos:this.pos,exp:n?t.reduce((a,x)=>a+x.pnl,0)/n:0}
   }
 }
 const TR=[];
@@ -724,7 +729,8 @@ function drawSub(cv,full,key){
   const g=fit(cv),W=cv.clientWidth,H=cv.clientHeight;g.clearRect(0,0,W,H);
   if(!W||!full.length)return;
   const res=SUBF[key](full,IPARAM[key]);
-  const N=60,cw=W/N,start=Math.max(0,full.length-N),off=N-(full.length-start);
+  const AX=56,plotW=W-AX;
+  const N=60,cw=plotW/N,start=Math.max(0,full.length-N),off=N-(full.length-start);
   const mins=+cv.dataset.mins||1,keysS=full.slice(start).map(x=>x.i*mins);cv._geo={cw,off,n:keysS.length,keys:keysS};
   const hk=HOVER?keysS.indexOf(HOVER.t):-1;
   const vis=res.lines.map(L=>L.v.slice(start));
@@ -734,12 +740,22 @@ function drawSub(cv,full,key){
   res.levels.forEach(x=>{hi=Math.max(hi,x);lo=Math.min(lo,x)});
   if(hi===lo){hi+=1;lo-=1}
   const top=16,bot=H-4,y=v=>top+(hi-v)/(hi-lo)*(bot-top);
+  drawAxis(g,y,lo,hi,plotW,H);
   g.strokeStyle='#3a4560';g.setLineDash([2,3]);
-  res.levels.forEach(x=>{g.beginPath();g.moveTo(0,y(x));g.lineTo(W,y(x));g.stroke()});
+  res.levels.forEach(x=>{g.beginPath();g.moveTo(0,y(x));g.lineTo(plotW,y(x));g.stroke()});
   g.setLineDash([]);
   res.lines.forEach((L,li)=>{g.strokeStyle=L.c;g.lineWidth=1.2;g.setLineDash(L.dash||[]);g.beginPath();let pen=false;
     vis[li].forEach((x,k)=>{if(x==null||!isFinite(x)){pen=false;return}const px=(off+k)*cw+cw/2,py=y(x);if(!pen){g.moveTo(px,py);pen=true}else g.lineTo(px,py)});
     g.stroke();g.setLineDash([])});
+  // 目前數值（主要線）：粗虛線 + 右側數值標籤，與主圖樣式一致
+  const pl=res.lines[0],pv=[...vis[0]].reverse().find(x=>x!=null&&isFinite(x));
+  if(pv!=null){
+    const py=y(pv);
+    g.strokeStyle=pl.c;g.lineWidth=2;g.setLineDash([6,4]);g.beginPath();g.moveTo(0,py);g.lineTo(plotW,py);g.stroke();
+    g.setLineDash([]);g.lineWidth=1;
+    g.fillStyle=pl.c;g.fillRect(plotW+1,py-8,AX-2,16);
+    g.fillStyle='#ffffff';g.font='bold 11px sans-serif';g.fillText(pv.toFixed(2),plotW+4,py+4);g.font='11px sans-serif';
+  }
   const vals=res.lines.map((L,i)=>{const z=hk>=0?vis[i][hk]:vis[i].at(-1);return L.n+(z==null||!isFinite(z)?'-':z.toFixed(2))}).join('  ');
   if(hk>=0){const x0=(off+hk)*cw+cw/2;g.setLineDash([3,3]);g.strokeStyle='rgba(232,237,247,.55)';g.beginPath();g.moveTo(x0,0);g.lineTo(x0,H);g.stroke();g.setLineDash([])}
   g.fillStyle='#8b96b0';g.fillText(SUBNAME[key]+'　'+vals,6,12);
@@ -762,12 +778,27 @@ function sarArr(b,af0=0.02,st=0.02,mx=0.2){
   }
   return out;
 }
+/* Y 軸：右側刻度與水平格線（自動選擇整齊的刻度間距） */
+function drawAxis(g,y,lo,hi,plotW,H){
+  const raw=((hi-lo)||1)/4,mag=Math.pow(10,Math.floor(Math.log10(raw)));
+  const step=[1,2,2.5,5,10].map(m=>m*mag).find(x=>x>=raw)||mag*10;
+  const dec=step>=1?0:(step>=0.01?2:3);
+  g.font='11px sans-serif';g.setLineDash([]);
+  for(let k=Math.ceil(lo/step);k*step<=hi+1e-9;k++){
+    const v=k*step,yy=y(v);
+    g.strokeStyle='rgba(139,150,176,.2)';g.lineWidth=1;
+    g.beginPath();g.moveTo(0,yy);g.lineTo(plotW,yy);g.stroke();
+    g.fillStyle='#8b96b0';g.fillText(fmt(v,dec),plotW+4,yy+4);
+  }
+  g.strokeStyle='rgba(139,150,176,.35)';g.beginPath();g.moveTo(plotW+0.5,0);g.lineTo(plotW+0.5,H);g.stroke();
+}
 function drawCandle(cv,full,label){
   const g=fit(cv),W=cv.clientWidth,H=cv.clientHeight;g.clearRect(0,0,W,H);
   const N=60,b=full.slice(-N);if(!b.length||!W)return;
-  const start=full.length-b.length,off=N-b.length,cw=W/N;
+  const AX=56,plotW=W-AX;
+  const start=full.length-b.length,off=N-b.length,cw=plotW/N;
   const mins=+cv.dataset.mins||1,keys=b.map(x=>x.i*mins);cv._geo={cw,off,n:b.length,keys};
-  const volOn=INDSEL.has('vol'),volH=volOn?H*0.22:0,top=10,bot=H-volH-4;
+  const volOn=INDSEL.has('vol'),volH=volOn?H*0.22:0,top=10,bot=H-volH-18;
   const C=full.map(x=>x.c),ov=[];
   if(INDSEL.has('ma'))IPARAM.ma.forEach((n,i)=>ov.push({v:smaArr(C,Math.round(n)).slice(start),c:MACOL[i]}));
   if(INDSEL.has('bbi')){const P=IPARAM.bbi.map(Math.round),a=P.map(n=>smaArr(C,n));const v=C.map((_,k)=>a.every(x=>x[k]!=null)?a.reduce((q,x)=>q+x[k],0)/a.length:null).slice(start);ov.push({v,c:'#a3e635'})}
@@ -787,15 +818,32 @@ function drawCandle(cv,full,label){
   let hi=Math.max(...b.map(x=>x.h)),lo=Math.min(...b.map(x=>x.l));
   ov.forEach(o=>o.v.forEach(x=>{if(x!=null){hi=Math.max(hi,x);lo=Math.min(lo,x)}}));
   const y=v=>top+(hi-v)/((hi-lo)||1)*(bot-top);
-  if(volOn){const mv=Math.max(...b.map(x=>x.v))||1;b.forEach((x,k)=>{const cx=(off+k)*cw+cw/2,hg=x.v/mv*(volH-6);g.fillStyle=x.c>=x.o?'rgba(239,68,68,.55)':'rgba(34,197,94,.55)';g.fillRect(cx-cw*0.35,H-2-hg,cw*0.7,hg)})}
+  drawAxis(g,y,lo,hi,plotW,H);
+  if(volOn){const mv=Math.max(...b.map(x=>x.v))||1;b.forEach((x,k)=>{const cx=(off+k)*cw+cw/2,hg=x.v/mv*(volH-6);g.fillStyle=x.c>=x.o?'rgba(239,68,68,.55)':'rgba(34,197,94,.55)';g.fillRect(cx-cw*0.35,H-14-hg,cw*0.7,hg)})}
   b.forEach((x,k)=>{const col=x.c>=x.o?'#ef4444':'#22c55e',cx=(off+k)*cw+cw/2;
     g.strokeStyle=col;g.fillStyle=col;g.beginPath();g.moveTo(cx,y(x.h));g.lineTo(cx,y(x.l));g.stroke();
     g.fillRect(cx-cw*0.35,Math.min(y(x.o),y(x.c)),cw*0.7,Math.max(1,Math.abs(y(x.o)-y(x.c))))});
   ov.forEach(o=>{g.strokeStyle=o.c;g.lineWidth=1.2;g.setLineDash(o.dash||[]);g.beginPath();let pen=false;
     o.v.forEach((x,k)=>{if(x==null){pen=false;return}const px=(off+k)*cw+cw/2,py=y(x);if(!pen){g.moveTo(px,py);pen=true}else g.lineTo(px,py)});
     g.stroke();g.setLineDash([])});
+  // 目前價格：粗虛線 + 右側價格標籤（依最新 K 棒漲跌上色）
+  const lastB=b[b.length-1],lastC=lastB.c,ly=y(lastC),lc=lastB.c>=lastB.o?'#ef4444':'#22c55e';
+  g.strokeStyle=lc;g.lineWidth=2;g.setLineDash([6,4]);g.beginPath();g.moveTo(0,ly);g.lineTo(plotW,ly);g.stroke();
+  g.setLineDash([]);g.lineWidth=1;
+  g.fillStyle=lc;g.fillRect(plotW+1,ly-8,AX-2,16);
+  g.fillStyle='#ffffff';g.font='bold 11px sans-serif';g.fillText(fmt(lastC),plotW+4,ly+4);g.font='11px sans-serif';
   g.fillStyle='#8b96b0';g.fillText(label,6,14);
-  g.fillText(fmt(hi),W-64,12);g.fillText(fmt(lo),W-64,bot);
+  g.strokeStyle='rgba(139,150,176,.35)';g.lineWidth=1;g.beginPath();g.moveTo(0,H-13.5);g.lineTo(plotW,H-13.5);g.stroke();
+  g.textAlign='center';
+  b.forEach((x,k)=>{
+    const abs=start+k;if(abs%10!==0)return;
+    const cx=(off+k)*cw+cw/2;if(cx<18||cx>plotW-18)return;
+    const tp=keys[k]+480;                       // 分鐘序號 + UTC+8（台北）
+    const hh=String(Math.floor(tp/60)%24).padStart(2,'0'),mm=String(tp%60).padStart(2,'0');
+    g.strokeStyle='rgba(139,150,176,.35)';g.beginPath();g.moveTo(cx,H-13);g.lineTo(cx,H-10);g.stroke();
+    g.fillStyle='#8b96b0';g.fillText(`${hh}:${mm}`,cx,H-2);
+  });
+  g.textAlign='left';
   const hi_=HOVER?keys.indexOf(HOVER.t):-1;
   const ai_=DRAG&&DRAG.a!=null?keys.indexOf(DRAG.a):-1,ci_=DRAG&&DRAG.c!=null?keys.indexOf(DRAG.c):-1;
   const inRange=DRAG&&DRAG.cid===cv.id&&ai_>=0&&ci_>=0;
@@ -1028,11 +1076,11 @@ function renderLobby(){
 function renderBoard(){
   const key=$('#sortBy').value;
   const rows=TR.map(t=>({t,s:t.stats()})).sort((a,b)=>b.s[key]-a.s[key]);
-  $('#boardBody').innerHTML=rows.map((r,x)=>`<tr onclick="openT(${r.t.k})"><td>${x+1}</td><td>${avHTML(r.t,'miniimg')} ${r.t.d.n}</td><td>${r.t.d.s}</td><td>${posTxt(r.s.pos)}</td><td class="${cls(r.s.ret)}">${pct(r.s.ret)}</td><td>${r.s.win.toFixed(1)}%</td><td>${r.s.n}</td><td>${r.s.pf.toFixed(2)}</td><td>${fmt(r.s.mdd)}</td></tr>`).join('');
+  $('#boardBody').innerHTML=rows.map((r,x)=>`<tr onclick="openT(${r.t.k})"><td>${x+1}</td><td>${avHTML(r.t,'miniimg')} ${r.t.d.n}</td><td>${r.t.d.s}</td><td>${posTxt(r.s.pos)}</td><td class="${cls(r.s.ret)}">${pct(r.s.ret)}</td><td>${r.s.win.toFixed(1)}%</td><td>${r.s.n}</td><td class="${cls(r.s.exp)}">${fmt(r.s.exp)}</td><td>${r.s.pf.toFixed(2)}</td><td>${fmt(r.s.mdd)}</td></tr>`).join('');
 }
 function renderBT(){
   const rows=TR.map(t=>({t,b:t.bt})).sort((a,b)=>b.b.win-a.b.win||b.b.ret-a.b.ret);
-  $('#btBody').innerHTML=rows.map((r,x)=>`<tr onclick="openT(${r.t.k})"><td>${x+1}</td><td>${avHTML(r.t,'miniimg')} ${r.t.d.n}</td><td>${r.b.win.toFixed(1)}%</td><td class="${cls(r.b.ret)}">${pct(r.b.ret)}</td><td>${r.b.n}</td><td>${r.b.pf.toFixed(2)}</td><td>${fmt(r.b.mdd)}</td></tr>`).join('');
+  $('#btBody').innerHTML=rows.map((r,x)=>`<tr onclick="openT(${r.t.k})"><td>${x+1}</td><td>${avHTML(r.t,'miniimg')} ${r.t.d.n}</td><td>${r.b.win.toFixed(1)}%</td><td class="${cls(r.b.ret)}">${pct(r.b.ret)}</td><td>${r.b.n}</td><td class="${cls(r.b.exp)}">${fmt(r.b.exp)}</td><td>${r.b.pf.toFixed(2)}</td><td>${fmt(r.b.mdd)}</td></tr>`).join('');
 }
 function btRun(){btEnd=+$('#btw').value;TR.forEach(t=>t.bt=runBT(t.d,btEnd));renderBT()}
 
@@ -1077,16 +1125,22 @@ function renderMarket(){
 function togglePause(){paused=!paused;$('#pauseBtn').textContent=paused?'▶ 繼續行情':'⏸ 暫停行情'}
 
 /* ========== 跟單 ========== */
-let FOL={};
+let FOL={};   // 各交易員分配的金額（NT$），0 = 不跟單
 function renderFollow(){
-  $('#folBody').innerHTML=TR.map(t=>{const s=t.stats();return `<tr><td>${avHTML(t,'miniimg')} ${t.d.n}</td><td class="${cls(s.ret)}">${pct(s.ret)}</td><td><input type="number" min="0" max="100" step="5" value="${FOL[t.k]||0}" style="width:70px" onchange="setFol(${t.k},this.value)"></td><td id="ct${t.k}"></td></tr>`}).join('');
+  $('#folBody').innerHTML=TR.map(t=>{const s=t.stats();return `<tr><td>${avHTML(t,'miniimg')} ${t.d.n}</td><td class="${cls(s.ret)}">${pct(s.ret)}</td><td><input type="number" min="0" step="100000" value="${FOL[t.k]||0}" style="width:130px" onchange="setFol(${t.k},this.value)"></td><td id="ct${t.k}"></td></tr>`}).join('');
   renderFolSum();
 }
-function setFol(k,v){FOL[k]=Math.max(0,Math.min(100,+v||0));const tot=Object.values(FOL).reduce((a,b)=>a+b,0);if(tot>100){FOL[k]=Math.max(0,FOL[k]-(tot-100))}renderFollow()}
+function setFol(k,v){FOL[k]=Math.max(0,Math.round(+v||0));renderFolSum()}
+function followAll(v){TR.forEach(t=>{FOL[t.k]=v});renderFollow()}
 function renderFolSum(){
-  let my=0,tot=0;
-  TR.forEach(t=>{const w=(FOL[t.k]||0)/100,r=t.stats().ret;my+=w*r;tot+=w;const c=$('#ct'+t.k);if(c)c.innerHTML=`<span class="${cls(w*r)}">${pct(w*r)}</span>`});
-  $('#folSum').innerHTML=`已分配 <b>${tot*100}%</b>　現金 ${(100-tot*100).toFixed(0)}%<br>我的跟單報酬：<b class="${cls(my)}" style="font-size:18px">${pct(my)}</b>　約 NT$ ${fmt(CAP*my/100)}`;
+  let invested=0,profit=0;
+  TR.forEach(t=>{
+    const amt=FOL[t.k]||0,r=t.stats().ret,pnl=amt*r/100;   // 報酬率以 100 萬為基準，依分配金額等比換算
+    invested+=amt;profit+=pnl;
+    const c=$('#ct'+t.k);if(c)c.innerHTML=amt?`<span class="${cls(pnl)}">${pnl>=0?'+':''}${fmt(pnl)}</span>`:'—';
+  });
+  const rate=invested?profit/invested*100:0;
+  $('#folSum').innerHTML=`跟單總金額 <b>NT$ ${fmt(invested)}</b>　跟單人數 <b>${TR.filter(t=>(FOL[t.k]||0)>0).length}</b><br>跟單總損益：<b class="${cls(profit)}" style="font-size:18px">${profit>=0?'+':''}NT$ ${fmt(profit)}</b>　報酬率：<b class="${cls(rate)}">${pct(rate)}</b>`;
 }
 
 /* ========== 每日一題 ========== */
@@ -1143,10 +1197,46 @@ function sendChat(){
 }
 
 /* ========== 交易員詳情 ========== */
+/* ===== 交易規則（依程式實際計算，點擊交易員時顯示） ===== */
+const STOP_TXT='進場後以 2 倍 ATR(14) 設定止損（最少 25 點），價格觸及止損價即出場';
+const TP_TXT='無固定停利；獲利部位依下方的反向訊號或空手條件出場';
+const TRADE_RULES={
+  '雙均線少妃':{L:'MA10 > MA30',S:'MA10 < MA30',F:'無，永遠在場，條件反轉時換向'},
+  'EMA 快刀':{L:'EMA9 > EMA21',S:'EMA9 < EMA21',F:'無，永遠在場，條件反轉時換向'},
+  'MACD 老張':{L:'EMA12 > EMA26（MACD 線為正）',S:'EMA12 < EMA26（MACD 線為負）',F:'無，永遠在場，條件反轉時換向'},
+  '唐奇安突破':{L:'收盤價 > 前 20 根最高價',S:'收盤價 < 前 20 根最低價',F:'未突破時維持原部位'},
+  '海龜老爺爺':{L:'收盤價 > 前 55 根最高價',S:'收盤價 < 前 55 根最低價',F:'持多：收盤 < 前 10 根最低價；持空：收盤 > 前 10 根最高價'},
+  'RSI 逆勢手':{L:'RSI(14) < 30',S:'RSI(14) > 70',F:'持多且 RSI > 55；或持空且 RSI < 45'},
+  '布林回歸':{L:'收盤 < 下軌（20 根均線 − 2σ）',S:'收盤 > 上軌（20 根均線 + 2σ）',F:'持多且收盤 ≥ 均線；或持空且收盤 ≤ 均線'},
+  '布林突破':{L:'收盤 > 上軌（20 根均線 + 2σ）',S:'收盤 < 下軌（20 根均線 − 2σ）',F:'收盤與均線距離 < 0.5σ 時空手'},
+  '動量少年':{L:'收盤 > 20 根前收盤',S:'收盤 < 20 根前收盤',F:'無，永遠在場，條件反轉時換向'},
+  '三線排列':{L:'MA5 > MA10 > MA20',S:'MA5 < MA10 < MA20',F:'排列混亂（非完全排列）時空手'},
+  'KD 小碎步':{L:'原始 %K(9) < 20',S:'原始 %K(9) > 80',F:'%K 介於 20 至 80 之間維持原部位'},
+  'Z 分數教授':{L:'Z 值（50 根）< −2',S:'Z 值（50 根）> 2',F:'|Z| < 0.3 時空手'},
+  '開盤區間':{L:'盤中第 7 根起，收盤 > 開盤前 6 根最高價',S:'盤中第 7 根起，收盤 < 開盤前 6 根最低價',F:'盤中前 6 根空手；每盤最後一根平倉'},
+  '均價獵人':{L:'收盤 < 當盤均價 − 1.5 ATR',S:'收盤 > 當盤均價 + 1.5 ATR',F:'範圍內維持原部位'},
+  'ATR 突破':{L:'收盤 > 前收 + 1.5 ATR',S:'收盤 < 前收 − 1.5 ATR',F:'未觸發時維持原部位'},
+  '趨勢回檔':{L:'收盤 > SMA100 且 RSI(14) < 40',S:'收盤 < SMA100 且 RSI(14) > 60',F:'條件不符時維持原部位'},
+  '量價背離':{L:'收盤跌破前 20 根最低價，且 ROC(10) 高於 5 根前',S:'收盤突破前 20 根最高價，且 ROC(10) 低於 5 根前',F:'未觸發時維持原部位'},
+  '時段小鬧鐘':{L:'盤內第 1 至 30 根',S:'盤內第 31 至 59 根',F:'每盤最後一根平倉'},
+  '亂數猴子':{L:'每根 K 棒約 4% 機率隨機選擇做多',S:'每根 K 棒約 4% 機率隨機選擇做空',F:'其餘情況維持原部位'},
+  '波動濾網':{L:'ATR(14) 未超過前 100 根均值 × 1.2，且 SMA20 > SMA50',S:'ATR(14) 未超過前 100 根均值 × 1.2，且 SMA20 < SMA50',F:'ATR 超過前 100 根均值 × 1.2 時觀望'}
+};
+function ruleHTML(t){
+  const r=TRADE_RULES[t.d.n]||{L:'（未設定）',S:'（未設定）',F:'（未設定）'};
+  return `<div class="box rules"><b>交易規則</b>
+    <div class="rline"><span class="rk up">做多</span>${r.L}</div>
+    <div class="rline"><span class="rk dn">做空</span>${r.S}</div>
+    <div class="rline"><span class="rk">空手／出場</span>${r.F}</div>
+    <div class="rline"><span class="rk">停損</span>${STOP_TXT}</div>
+    <div class="rline"><span class="rk">停利</span>${TP_TXT}</div>
+    <div class="note">換向時先平倉，再依新訊號反向開倉。</div></div>`;
+}
 function openT(k){
   const t=TR[k],s=t.stats(),b=t.bt;
   const rows=t.trades.slice(-15).reverse().map(x=>`<tr><td>${x.d>0?'多':'空'}</td><td>${fmt(x.en)}</td><td>${fmt(x.ex)}</td><td class="${cls(x.pnl)}">${fmt(x.pnl)}</td><td>${x.why}</td></tr>`).join('')||'<tr><td colspan="5">尚無成交</td></tr>';
   $('#mbody').innerHTML=`<div class="em">${avHTML(t,'bigimg')}</div><h2>${t.d.n} <span class="tag">${t.d.s}</span></h2><p class="sm">${t.d.d}</p>
+  ${ruleHTML(t)}
   <div class="stats">
     <div class="stat"><small>本季報酬</small><b class="${cls(s.ret)}">${pct(s.ret)}</b></div>
     <div class="stat"><small>本季勝率</small><b>${s.win.toFixed(1)}%</b></div>
@@ -1273,7 +1363,7 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://lan-hollow-designer-meyer.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://assumes-wallpapers-new-counters.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){

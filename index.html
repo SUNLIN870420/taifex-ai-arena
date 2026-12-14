@@ -547,7 +547,7 @@ S0.forEach(d=>addTraderDef(d));
 function fit(cv){const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.font='11px sans-serif';return g}
 /* 時間設定：後端時間戳為 UTC 時設為 true（台北 = UTC+8）；若已是台北時間改為 false */
 const SRC_IS_UTC=true;
-const TZM=SRC_IS_UTC?480:0;   // 來源時間轉台北時間的分鐘數
+let TZM=SRC_IS_UTC?480:0;     // 來源時間轉台北時間的分鐘數（交易時段會依電腦時鐘自動校正）
 const TFS=[['1','1分',1],['5','5分',5],['15','15分',15],['30','30分',30],['60','60分',60],['D','1日',300]];
 let TFSEL=new Set(['5']);
 function series(mins){
@@ -1378,7 +1378,7 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://lan-hollow-designer-meyer.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://assumes-wallpapers-new-counters.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){
@@ -1415,6 +1415,7 @@ async function loadReal(){
   if(bars.length<WARM+10) throw new Error('歷史完整 5 分 K 不足（'+bars.length+' 根）');
   M.m1=m1;M.bars=bars;REAL_ON=true;LAST_STEP=bars.length-1;
   TR.forEach(t=>{t.reset();t.bt=runBT(t.d,btEnd)});
+  calibrateTZ();
   setStatus(`真實行情｜1 分 K ${m1.length} 根，完整 5 分 K ${bars.length} 根`);
 }
 async function pullReal(){
@@ -1423,6 +1424,7 @@ async function pullReal(){
     const {m1,bars}=buildBars(await fetchReal(3));
     M.m1=m1;M.bars=bars;
     for(let j=LAST_STEP+1;j<bars.length;j++){stepAll(j,bars[j].c);LAST_STEP=j}
+    calibrateTZ();
     setStatus(`真實行情｜更新於 ${new Date().toLocaleTimeString('zh-TW')}｜1 分 K ${m1.length} 根`);
     resolveQ();refresh();
   }catch(e){
@@ -1439,6 +1441,17 @@ function inTradingHours(){
   const day=wd>=1&&wd<=5&&m>=525&&m<825;
   const night=(wd>=1&&wd<=5&&m>=900)||(wd>=2&&wd<=6&&m<300);
   return day||night;
+}
+/* 時區自動校正：交易時段時，最新 K 棒的台北時間應等於目前的台北時間（以電腦時鐘為準）。
+   兩者的差距會以 24 小時為循環修正，把 TZM 調整到正確值。非交易時段不校正。 */
+function calibrateTZ(){
+  if(!REAL_ON||!M.m1.length||!inTradingHours())return;
+  const last=M.m1[M.m1.length-1];
+  const nowTp=Math.floor(Date.now()/60000)+480;          // 目前台北時間（分鐘）
+  const barTp=(last.i+1)+TZM;                             // 最新 K 棒結束時間的台北時間（分鐘）
+  let diff=((nowTp-barTp)%1440+1440)%1440;
+  if(diff>720)diff-=1440;                                 // 落在 -720 至 +720 之間
+  if(Math.abs(diff)>=3){TZM+=diff;setStatus(`時區已依電腦時鐘校正（偏移 ${diff>0?'+':''}${diff} 分鐘）`)}
 }
 let OFFHOURS_FETCHED=false;
 function tick(){

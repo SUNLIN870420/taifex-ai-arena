@@ -238,7 +238,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
 
 <main>
   <section id="s-lobby" class="sec on">
-    <h2>📈 盤面　台指期（模擬）</h2>
+    <h2>📈 盤面　台指期</h2>
     <div class="box">
       <div class="row"><b style="font-size:22px" id="px">—</b><span id="chg"></span></div>
       <div class="tfrow" id="tfBtns"></div>
@@ -1123,8 +1123,9 @@ function regimeTxt(){
 function renderMarket(){
   const last=M.bars.at(-1);
   const sessOpen=M.bars[last.i-(last.i%SESSION)].o;
-  const diff=last.c-sessOpen,pc=diff/sessOpen*100;
-  $('#px').textContent=fmt(last.c);
+  const cur=M.m1.length?M.m1[M.m1.length-1].c:last.c;   // 最新成交價：取最新 1 分 K 收盤，每秒更新
+  const diff=cur-sessOpen,pc=diff/sessOpen*100;
+  $('#px').textContent=fmt(cur);
   $('#chg').innerHTML=`<span class="${cls(diff)}" style="margin-left:8px">今日 ${diff>=0?'+':''}${fmt(diff)}（${pc>=0?'+':''}${pc.toFixed(2)}%）</span>`;
   drawKlines();
   $('#regime').textContent=regimeTxt();
@@ -1382,7 +1383,7 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://generating-mumbai-surveys-vision.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://assumes-wallpapers-new-counters.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){

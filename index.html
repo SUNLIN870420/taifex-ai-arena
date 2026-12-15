@@ -505,9 +505,9 @@ const S0=[
 /* ========== 交易引擎 ========== */
 class Trader{
   constructor(d){this.d=d;this.reset()}
-  reset(){this.pos=0;this.entry=0;this.stop=0;this.entryI=0;this.trades=[];this.eq=[];this.realized=0;this.t0=null;this.T={}}
-  open(dir,px,i,a){this.pos=dir;this.entry=px+dir*SLIP;this.stop=this.entry-dir*Math.max(Math.round(2*a),25);this.entryI=i}
-  close(px,i,why){const ex=px-this.pos*SLIP;const pnl=Math.round((ex-this.entry)*this.pos*PV-FEE*2);this.realized+=pnl;this.trades.push({d:this.pos,en:this.entry,ex,pnl,why,t:i,held:i-this.entryI});this.pos=0}
+  reset(){this.pos=0;this.entry=0;this.stop=0;this.entryI=0;this.entryT=null;this.trades=[];this.eq=[];this.realized=0;this.t0=null;this.T={}}
+  open(dir,px,i,a){this.pos=dir;this.entry=px+dir*SLIP;this.stop=this.entry-dir*Math.max(Math.round(2*a),25);this.entryI=i;this.entryT=M.bars[i]?M.bars[i].t:null}
+  close(px,i,why){const ex=px-this.pos*SLIP;const pnl=Math.round((ex-this.entry)*this.pos*PV-FEE*2);this.realized+=pnl;this.trades.push({d:this.pos,en:this.entry,ex,pnl,why,t:i,held:i-this.entryI,tIn:this.entryT,tOut:M.bars[i]?M.bars[i].t:null});this.pos=0}
   step(i){
     const b=M.bars,bar=b[i];
     if(this.eq.length===0)this.t0=i;
@@ -1263,6 +1263,9 @@ function openT(k){
     <div class="stat"><small>回測報酬</small><b class="${cls(b.ret)}">${pct(b.ret)}</b></div>
   </div>
   ${t.pos?`<div class="box">目前持倉：${t.pos>0?'多':'空'}　進場 ${fmt(t.entry)}　止損 ${fmt(t.stop)}</div>`:''}
+  <h2>K 線進出場標記（5 分 K）</h2>
+  <canvas id="mK" style="height:260px"></canvas>
+  <div class="note">▲ 做多進場　▼ 做空進場　● 出場（橘＝停損，灰＝換向）　虛線連接進場與出場價（紅＝獲利，綠＝虧損）</div>
   <canvas id="mEq" style="height:200px"></canvas>
   <h2>近 15 筆成交</h2>
   <div class="wrap"><table><thead><tr><th>方向</th><th>進場</th><th>出場</th><th>損益(元)</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -1270,6 +1273,7 @@ function openT(k){
   <button class="btn" onclick="askT(${k})">向 ${t.d.n} 提問</button>`;
   $('#modal').classList.remove('hide');
   drawEq($('#mEq'),[{color:'#f5b942',t0:t.t0||0,eq:t.eq}]);
+  drawTraderChart($('#mK'),t);
 }
 function askT(k){$('#askBox').innerHTML=`<b>${TR[k].d.n}：</b>${replyFor(TR[k])}`}
 function closeM(){$('#modal').classList.add('hide')}
@@ -1378,12 +1382,12 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://lan-hollow-designer-meyer.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://assumes-wallpapers-new-counters.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){
   const e=document.getElementById('refreshInfo');if(!e)return;
-  e.textContent=!REAL_ON?'讀取中…':(inTradingHours()?'每 10 秒更新':'非交易時段｜只取一次');
+  e.textContent=!REAL_ON?'讀取中…':(inTradingHours()?'每 1 秒更新':'非交易時段｜只取一次');
 }
 function stepAll(i,c){
   const prev=TR.map(t=>t.pos);
@@ -1396,10 +1400,10 @@ function buildBars(raw){
   const groups=new Map();
   m1.forEach(x=>{
     const k=Math.floor(x.i/5);let g=groups.get(k);
-    if(!g){g={o:x.o,h:x.h,l:x.l,c:x.c,v:x.v,n:1};groups.set(k,g)}
+    if(!g){g={o:x.o,h:x.h,l:x.l,c:x.c,v:x.v,n:1,k};groups.set(k,g)}
     else{g.h=Math.max(g.h,x.h);g.l=Math.min(g.l,x.l);g.c=x.c;g.v+=x.v;g.n++}
   });
-  const bars=[...groups.values()].filter(g=>g.n===5).map((g,j)=>({i:j,o:g.o,h:g.h,l:g.l,c:g.c,v:g.v}));
+  const bars=[...groups.values()].filter(g=>g.n===5).map((g,j)=>({i:j,t:g.k*5,o:g.o,h:g.h,l:g.l,c:g.c,v:g.v}));
   return {m1,bars};
 }
 async function fetchReal(days){
@@ -1431,6 +1435,50 @@ async function pullReal(){
     setStatus('真實行情讀取失敗：'+e.message+'（請確認後端是否運行）');
   }finally{REAL_BUSY=false}
 }
+/* 交易員 K 線圖：標記進場（做多▲／做空▼）與出場（停損橘點／換向灰點） */
+function drawTraderChart(cv,t){
+  if(!cv)return;
+  const g=fit(cv),W=cv.clientWidth,H=cv.clientHeight;g.clearRect(0,0,W,H);
+  const all=series(5),N=100,b=all.slice(-N);
+  if(!b.length||!W){g.fillStyle='#8b96b0';g.fillText('尚無真實資料',10,20);return}
+  const AX=56,plotW=W-AX,cw=plotW/N,off=N-b.length;
+  const hi=Math.max(...b.map(x=>x.h)),lo=Math.min(...b.map(x=>x.l));
+  const top=14,bot=H-16,y=v=>top+(hi-v)/((hi-lo)||1)*(bot-top);
+  drawAxis(g,y,lo,hi,plotW,H);
+  const cxOf=k=>(off+k)*cw+cw/2;
+  b.forEach((x,k)=>{const col=x.c>=x.o?'#ef4444':'#22c55e',cx=cxOf(k);
+    g.strokeStyle=col;g.fillStyle=col;g.beginPath();g.moveTo(cx,y(x.h));g.lineTo(cx,y(x.l));g.stroke();
+    g.fillRect(cx-cw*0.35,Math.min(y(x.o),y(x.c)),cw*0.7,Math.max(1,Math.abs(y(x.o)-y(x.c))))});
+  const idx=new Map(b.map((x,k)=>[x.t,k]));
+  const tri=(x0,y0,up,col)=>{g.fillStyle=col;g.beginPath();
+    if(up){g.moveTo(x0,y0-8);g.lineTo(x0-6,y0+2);g.lineTo(x0+6,y0+2)}
+    else{g.moveTo(x0,y0+8);g.lineTo(x0-6,y0-2);g.lineTo(x0+6,y0-2)}
+    g.closePath();g.fill()};
+  const dot=(x0,y0,col)=>{g.fillStyle=col;g.beginPath();g.arc(x0,y0,4,0,Math.PI*2);g.fill()};
+  g.font='11px sans-serif';
+  t.trades.slice(-40).forEach(tr=>{
+    const ki=idx.get(tr.tIn),ko=idx.get(tr.tOut);
+    if(ki!=null){
+      const x0=cxOf(ki);
+      tri(x0,tr.d>0?y(b[ki].l)+12:y(b[ki].h)-12,tr.d>0,tr.d>0?'#ef4444':'#22c55e');
+    }
+    if(ko!=null){
+      const x1=cxOf(ko),stop=tr.why==='止損',col=stop?'#f97316':'#94a3b8';
+      dot(x1,y(tr.ex),col);
+      g.fillStyle=col;g.fillText(stop?'停損':'換向',x1+6,y(tr.ex)+4);
+      if(ki!=null){
+        g.setLineDash([4,3]);g.strokeStyle=tr.pnl>=0?'#ef4444':'#22c55e';g.lineWidth=1;
+        g.beginPath();g.moveTo(cxOf(ki),y(tr.en));g.lineTo(x1,y(tr.ex));g.stroke();g.setLineDash([]);
+      }
+    }
+  });
+  if(t.pos!==0&&t.entryT!=null&&idx.has(t.entryT)){
+    const ki=idx.get(t.entryT);
+    tri(cxOf(ki),t.pos>0?y(b[ki].l)+12:y(b[ki].h)-12,t.pos>0,t.pos>0?'#ef4444':'#22c55e');
+    g.fillStyle='#e8edf7';g.fillText('持倉中',6,14);
+  }
+}
+
 /* 台指期交易時段（台灣時間）：日盤 08:45–13:45；夜盤 15:00–次日 05:00（週一至週五） */
 /* 國定假日（請依當年行事曆填入 YYYY-MM-DD，這些日子只取一次資料） */
 const HOLIDAYS=[];
@@ -1477,7 +1525,13 @@ async function tryLoad(){
   if(!REAL_API.url){setStatus('尚未設定後端網址 REAL_API.url，目前沒有真實資料');return}
   setStatus('連線後端中…');
   await tryLoad();
-  setInterval(()=>{if(paused)return;setRefresh();if(REAL_ON)tick();else tryLoad()},10000);
+  let retryN=0;
+  setInterval(()=>{
+    if(paused)return;
+    setRefresh();
+    if(REAL_ON){tick();return}
+    if(++retryN%10===0)tryLoad();      // 連線失敗時每 10 秒重試一次
+  },1000);
 })();
 setInterval(wander,2800);
 </script>

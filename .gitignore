@@ -1,0 +1,7 @@
+*.csv
+台指期1分K/
+.env
+.shioaji/
+*.log
+__pycache__/
+.gitconfig

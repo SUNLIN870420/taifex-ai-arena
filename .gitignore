@@ -6,3 +6,4 @@ start.bat
 *.log
 __pycache__/
 .gitconfigstart_all.bat
+start_all.bat

@@ -243,7 +243,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
     <div class="box">
       <div class="row"><b style="font-size:22px" id="px">—</b><span id="chg"></span></div>
       <div class="tfrow" id="tfBtns"></div>
-      <div class="row" style="margin:6px 0"><button class="ghost" onclick="navLive(-1)">◀ 往前</button><button class="ghost" onclick="navLive(1)">往後 ▶</button><button class="ghost" onclick="navLiveLatest()">最新</button><button class="ghost" onclick="zoomView(1)">放大</button><button class="ghost" onclick="zoomView(-1)">縮小</button><span class="note">拖曳＝量測區間　滾輪＝左右移動</span></div>
+      <div class="row" style="margin:6px 0;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="ghost" onclick="navLive(-1)">◀ 往前</button><button class="ghost" onclick="navLive(1)">往後 ▶</button><button class="ghost" onclick="navLiveLatest()">最新</button><button class="ghost" onclick="zoomView(1)">放大</button><button class="ghost" onclick="zoomView(-1)">縮小</button><span class="note">拖曳＝量測區間　滾輪＝左右移動</span></div>
       <div class="tfrow" id="indBtns"></div>
       <div id="subRows"></div>
       <div id="klines" class="klines"></div>
@@ -396,7 +396,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
       <input type="range" id="histSlider" min="0" max="0" value="0" style="width:100%" oninput="histSetPos(+this.value)">
       <div class="note">拖曳時間軸可查看歷史任一時點的 K 線，圖表格式與大廳相同。</div>
     </div>
-    <div class="row" style="margin:6px 0"><button class="ghost" onclick="navHist(-1)">◀ 往前</button><button class="ghost" onclick="navHist(1)">往後 ▶</button><button class="ghost" onclick="histJumpLatest()">最新</button><button class="ghost" onclick="zoomView(1)">放大</button><button class="ghost" onclick="zoomView(-1)">縮小</button><span class="note">拖曳＝量測區間　滾輪＝左右移動</span></div>
+    <div class="row" style="margin:6px 0;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="ghost" onclick="navHist(-1)">◀ 往前</button><button class="ghost" onclick="navHist(1)">往後 ▶</button><button class="ghost" onclick="histJumpLatest()">最新</button><button class="ghost" onclick="zoomView(1)">放大</button><button class="ghost" onclick="zoomView(-1)">縮小</button><span class="note">拖曳＝量測區間　滾輪＝左右移動</span></div>
     <div class="tfrow" id="hTf"></div>
     <div class="tfrow" id="hInd"></div>
     <div id="hSubRows"></div>
@@ -1581,7 +1581,7 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://hobby-expert-josh-deaf.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://blonde-fabrics-feb-trademarks.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){

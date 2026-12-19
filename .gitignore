@@ -5,4 +5,4 @@ start.bat
 .shioaji/
 *.log
 __pycache__/
-.gitconfig
+.gitconfigstart_all.bat

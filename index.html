@@ -234,6 +234,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
   <button data-t="add" onclick="go('add')">新增交易員</button>
   <button data-t="notify" onclick="go('notify')">⚙️ 交易員管理</button>
   <button data-t="hof" onclick="go('hof')">殿堂・行事曆</button>
+  <button data-t="hist" onclick="go('hist')">歷史交易回測</button>
 </nav>
 
 <main>
@@ -242,6 +243,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
     <div class="box">
       <div class="row"><b style="font-size:22px" id="px">—</b><span id="chg"></span></div>
       <div class="tfrow" id="tfBtns"></div>
+      <div class="row" style="margin:6px 0"><button class="ghost" onclick="navLive(-1)">◀ 往前</button><button class="ghost" onclick="navLive(1)">往後 ▶</button><button class="ghost" onclick="navLiveLatest()">最新</button><button class="ghost" onclick="zoomView(1)">放大</button><button class="ghost" onclick="zoomView(-1)">縮小</button><span class="note">拖曳＝量測區間　滾輪＝左右移動</span></div>
       <div class="tfrow" id="indBtns"></div>
       <div id="subRows"></div>
       <div id="klines" class="klines"></div>
@@ -380,6 +382,26 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
       <tbody id="mgBody"></tbody>
     </table></div>
     <div class="note">勾選即時生效，不需重新上傳。刪除交易員會移除其績效紀錄，若有持倉不會發送平倉通知。推播設定保存在這個瀏覽器中。新增的交易員預設不推播，可在此勾選。</div>
+  </section>
+  <section id="s-hist" class="sec">
+    <h2>📚 歷史 K 線（台指期 1 分 K，來自 台指期1分K_全部.csv）</h2>
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn" id="histPickBtn" onclick="pickHistFile()">📂 選擇並記住檔案</button>
+      <button class="ghost" id="histResumeBtn" style="display:none" onclick="resumeHist()">載入上次檔案</button>
+      <input type="file" id="histFile" accept=".csv,text/csv" onchange="loadHistFile(this.files[0],this.files[0]&&this.files[0].name)">
+      <span id="histStatus" class="note">請選擇 台指期1分K_全部.csv（選擇後會記住，下次自動讀取）</span>
+    </div>
+    <div class="box">
+      <div class="row"><b id="histTime">—</b><button class="ghost" onclick="histJumpLatest()">回到最新</button></div>
+      <input type="range" id="histSlider" min="0" max="0" value="0" style="width:100%" oninput="histSetPos(+this.value)">
+      <div class="note">拖曳時間軸可查看歷史任一時點的 K 線，圖表格式與大廳相同。</div>
+    </div>
+    <div class="row" style="margin:6px 0"><button class="ghost" onclick="navHist(-1)">◀ 往前</button><button class="ghost" onclick="navHist(1)">往後 ▶</button><button class="ghost" onclick="histJumpLatest()">最新</button><button class="ghost" onclick="zoomView(1)">放大</button><button class="ghost" onclick="zoomView(-1)">縮小</button><span class="note">拖曳＝量測區間　滾輪＝左右移動</span></div>
+    <div class="tfrow" id="hTf"></div>
+    <div class="tfrow" id="hInd"></div>
+    <div id="hSubRows"></div>
+    <div id="hklines" class="klines"></div>
+    <div class="note">目前顯示歷史 K 線；以歷史資料逐筆回測交易員，可以之後再加上。</div>
   </section>
   <section id="s-hof" class="sec">
     <h2>歷屆冠軍榜</h2>
@@ -546,7 +568,7 @@ S0.forEach(d=>addTraderDef(d));
 /* ========== 畫圖 ========== */
 function fit(cv){const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.font='11px sans-serif';return g}
 /* 時間設定：後端時間戳為 UTC 時設為 true（台北 = UTC+8）；若已是台北時間改為 false */
-const SRC_IS_UTC=true;
+const SRC_IS_UTC=false;
 let TZM=SRC_IS_UTC?480:0;     // 來源時間轉台北時間的分鐘數（交易時段會依電腦時鐘自動校正）
 const TFS=[['1','1分',1],['5','5分',5],['15','15分',15],['30','30分',30],['60','60分',60],['D','1日',300]];
 let TFSEL=new Set(['5']);
@@ -725,6 +747,27 @@ Object.assign(SUBF,{
     const su=sumN(ch.map(x=>x==null?null:Math.max(x,0)),n),sd=sumN(ch.map(x=>x==null?null:Math.max(-x,0)),n);
     return {lines:[{v:su.map((u,k)=>u==null||sd[k]==null||(u+sd[k])===0?null:(u-sd[k])/(u+sd[k])*100),c:'#67e8f9',n:'CMO '}],levels:[0]}}
 });
+/* ===== 視窗移動與縮放（大廳與歷史共用） ===== */
+const VIEW={n:60,liveAnchor:null};   // n：顯示根數；liveAnchor：null=最新，否則為顯示到的 K 棒時間（分鐘）
+function histIndexAtOrBefore(minute){let lo=0,hi=HD.n-1,ans=0;while(lo<=hi){const mid=(lo+hi)>>1;if(HD.m[mid]<=minute){ans=mid;lo=mid+1}else hi=mid-1}return ans}
+function panView(mode,mins,bars){
+  if(mode==='live'){
+    const A=series(mins);if(!A.length)return;
+    let e=VIEW.liveAnchor==null?A.length:endIdx(A,VIEW.liveAnchor);
+    e=Math.min(A.length,Math.max(Math.min(VIEW.n,A.length),e+bars));
+    VIEW.liveAnchor=e>=A.length?null:A[e-1].t;
+  }else{
+    if(!HD.n)return;
+    const target=HD.m[HPOS]+bars*mins;
+    HPOS=histIndexAtOrBefore(Math.min(HD.m[HD.n-1],Math.max(HD.m[0],target)));
+    histUpdateTime();
+    const sl=document.getElementById('histSlider');if(sl)sl.value=String(HPOS);
+  }
+}
+function navLive(dir){const f=TFS.find(x=>TFSEL.has(x[0]))||TFS[1];panView('live',f[2],dir*Math.max(1,Math.round(VIEW.n/4)));drawKlines()}
+function navLiveLatest(){VIEW.liveAnchor=null;drawKlines()}
+function navHist(dir){const f=HTFS.find(x=>HTFSEL.has(x[0]))||HTFS[1];panView('hist',f[2],dir*Math.max(1,Math.round(VIEW.n/4)));drawHist()}
+function zoomView(dir){VIEW.n=dir>0?Math.max(20,Math.round(VIEW.n*0.75)):Math.min(300,Math.round(VIEW.n*1.33));drawKlines();drawHist()}
 function renderSubSel(){
   const opts=k=>'<option value="none">無</option>'+SUBGROUPS.map(([label,keys])=>`<optgroup label="${label}">`+(keys.length?keys.map(x=>`<option value="${x}" ${k===x?'selected':''}>${SUBNAME[x]}</option>`).join(''):'<option disabled>尚無指標</option>')+'</optgroup>').join('');
   $('#subRows').innerHTML=SUBSELS.map((k,i)=>`<div class="subrow"><span class="note">副圖 ${i+1}</span><select id="subSel${i}" onchange="setSub(${i},this.value)">${opts(k)}</select><button class="ghost" onclick="openSubParams(${i})">參數</button></div>`).join('');
@@ -736,7 +779,7 @@ function drawSub(cv,full,key){
   if(!W||!full.length)return;
   const res=SUBF[key](full,IPARAM[key]);
   const AX=56,plotW=W-AX;
-  const N=60,cw=plotW/N,start=Math.max(0,full.length-N),off=N-(full.length-start);
+  const N=+cv.dataset.n||60,cw=plotW/N,start=Math.max(0,full.length-N),off=N-(full.length-start);
   const keysS=full.slice(start).map(x=>x.t);cv._geo={cw,off,n:keysS.length,keys:keysS};
   const hk=HOVER?keysS.indexOf(HOVER.t):-1;
   const vis=res.lines.map(L=>L.v.slice(start));
@@ -764,6 +807,9 @@ function drawSub(cv,full,key){
   }
   const vals=res.lines.map((L,i)=>{const z=hk>=0?vis[i][hk]:vis[i].at(-1);return L.n+(z==null||!isFinite(z)?'-':z.toFixed(2))}).join('  ');
   if(hk>=0){const x0=(off+hk)*cw+cw/2;g.setLineDash([3,3]);g.strokeStyle='rgba(232,237,247,.55)';g.beginPath();g.moveTo(x0,0);g.lineTo(x0,H);g.stroke();g.setLineDash([])}
+  if(hk>=0){const tzm=cv.dataset.fixedTz!=null?+cv.dataset.fixedTz:TZM,tag=timeTag(keysS[hk]+tzm,+cv.dataset.mins||1);
+    g.font='11px sans-serif';const mt=g.measureText(tag),tw=((mt&&mt.width)||tag.length*6)+10,x0=(off+hk)*cw+cw/2,tx=Math.max(0,Math.min(plotW-tw,x0-tw/2));
+    g.fillStyle='rgba(15,20,32,.92)';g.fillRect(tx,2,tw,14);g.fillStyle='#e8edf7';g.fillText(tag,tx+5,13);}
   g.fillStyle='#8b96b0';g.fillText(SUBNAME[key]+'　'+vals,6,12);
 }
 function sarArr(b,af0=0.02,st=0.02,mx=0.2){
@@ -798,9 +844,11 @@ function drawAxis(g,y,lo,hi,plotW,H){
   }
   g.strokeStyle='rgba(139,150,176,.35)';g.beginPath();g.moveTo(plotW+0.5,0);g.lineTo(plotW+0.5,H);g.stroke();
 }
+/* 滑鼠停留時顯示的時間：1 分到 60 分顯示「日期 時:分」，日 K 只顯示日期 */
+function timeTag(minute,mins){const d=new Date(minute*60000).toISOString();return mins>=300?d.slice(0,10):d.slice(0,16).replace('T',' ')}
 function drawCandle(cv,full,label){
   const g=fit(cv),W=cv.clientWidth,H=cv.clientHeight;g.clearRect(0,0,W,H);
-  const N=60,b=full.slice(-N);if(!b.length||!W)return;
+  const N=+cv.dataset.n||60,b=full.slice(-N);if(!b.length||!W)return;
   const AX=56,plotW=W-AX;
   const start=full.length-b.length,off=N-b.length,cw=plotW/N;
   const keys=b.map(x=>x.t);cv._geo={cw,off,n:b.length,keys};
@@ -844,7 +892,7 @@ function drawCandle(cv,full,label){
   b.forEach((x,k)=>{
     const abs=start+k;if(abs%10!==0)return;
     const cx=(off+k)*cw+cw/2;if(cx<18||cx>plotW-18)return;
-    const tp=keys[k]+TZM;                       // 開始時間（分鐘）轉台北時間
+    const tp=keys[k]+(cv.dataset.fixedTz!=null?+cv.dataset.fixedTz:TZM);                       // 開始時間（分鐘）轉台北時間
     const hh=String(Math.floor(tp/60)%24).padStart(2,'0'),mm=String(tp%60).padStart(2,'0');
     g.strokeStyle='rgba(139,150,176,.35)';g.beginPath();g.moveTo(cx,H-13);g.lineTo(cx,H-10);g.stroke();
     g.fillStyle='#8b96b0';g.fillText(`${hh}:${mm}`,cx,H-2);
@@ -865,6 +913,9 @@ function drawCandle(cv,full,label){
     const c=b[hi_],x0=(off+hi_)*cw+cw/2;
     g.setLineDash([3,3]);g.strokeStyle='rgba(232,237,247,.55)';g.lineWidth=1;
     g.beginPath();g.moveTo(x0,0);g.lineTo(x0,H);g.moveTo(0,y(c.c));g.lineTo(W,y(c.c));g.stroke();g.setLineDash([]);
+    {const tzm=cv.dataset.fixedTz!=null?+cv.dataset.fixedTz:TZM,tag=timeTag(c.t+tzm,+cv.dataset.mins||1);
+     g.font='11px sans-serif';const mt=g.measureText(tag),tw=((mt&&mt.width)||tag.length*6)+10,tx=Math.max(0,Math.min(plotW-tw,x0-tw/2));
+     g.fillStyle='rgba(15,20,32,.92)';g.fillRect(tx,2,tw,16);g.fillStyle='#e8edf7';g.fillText(tag,tx+5,14);}
     if(!inRange){
       g.fillStyle='#e8edf7';
       g.fillText(`開 ${fmt(c.o)}　高 ${fmt(c.h)}　低 ${fmt(c.l)}　收 ${fmt(c.c)}　量 ${fmt(c.v)}`,6,28);
@@ -888,6 +939,7 @@ function toggleIND(k){
   if(INDSEL.has(k))INDSEL.delete(k);else INDSEL.add(k);
   const el=document.getElementById('ib_'+k);if(el)el.classList.toggle('on',INDSEL.has(k));
   drawKlines();
+  drawHist();
 }
 function openParams(k){
   if(!IPARAM[k])return;
@@ -927,7 +979,7 @@ function ensureKlines(){
   }
 }
 let HOVER=null,hoverRaf=0,DRAG=null;
-function scheduleRedraw(){if(!hoverRaf)hoverRaf=requestAnimationFrame(()=>{hoverRaf=0;drawKlines()})}
+function scheduleRedraw(){if(!hoverRaf)hoverRaf=requestAnimationFrame(()=>{hoverRaf=0;drawKlines();drawHist()})}
 function timeAt(c,e){
   const g=c._geo;if(!g)return null;
   const r=c.getBoundingClientRect(),x=e.clientX-r.left;
@@ -953,6 +1005,14 @@ function bindKlines(box){
   window.addEventListener('pointerup',endDrag);
   window.addEventListener('pointercancel',endDrag);
   box.addEventListener('pointerleave',()=>{if(HOVER){HOVER=null;scheduleRedraw()}});
+  box.addEventListener('wheel',e=>{
+    const c=e.target;if(!(c instanceof HTMLCanvasElement)||!c._geo)return;
+    e.preventDefault();
+    const isHist=box.id==='hklines',tf=c.id.split('_')[1],tab=isHist?HTFS:TFS;
+    const f=tab.find(x=>x[0]===tf);if(!f)return;
+    panView(isHist?'hist':'live',f[2],(e.deltaY>0?1:-1)*3);
+    if(isHist)drawHist();else drawKlines();
+  },{passive:false});
 }
 function drawKlines(){
   if(!REAL_ON){                       // 未取得真實資料：不畫模擬 K 棒
@@ -965,21 +1025,23 @@ function drawKlines(){
     return;
   }
   ensureKlines();
-  const box0=$('#klines');if(box0)bindKlines(box0);
   if(!$('#tfBtns').innerHTML)renderTFBtns();
   if(!$('#indBtns').innerHTML)renderIndBtns();
   if(!$('#subRows').innerHTML)renderSubSel();
+  const box0=$('#klines');if(box0)bindKlines(box0);
   TFS.forEach(x=>{
     if(!TFSEL.has(x[0]))return;
+    const full=series(x[2]);
+    const e=VIEW.liveAnchor==null?full.length:endIdx(full,VIEW.liveAnchor);
+    const slice=full.slice(Math.max(0,e-VIEW.n-HWARM),e);
     const cv=document.getElementById('kc_'+x[0]);
-    if(cv){cv.dataset.mins=x[2];drawCandle(cv,series(x[2]),x[1])}
+    if(cv){cv.dataset.n=VIEW.n;cv.dataset.mins=x[2];drawCandle(cv,slice,x[1])}
     SUBSELS.forEach((key,i)=>{
       const sc=document.getElementById(`sc_${x[0]}_${i}`);
       if(!sc)return;
-      sc.dataset.mins=x[2];
       if(key==='none'){sc.style.display='none';return}
-      sc.style.display='block';
-      drawSub(sc,series(x[2]),key);
+      sc.style.display='block';sc.dataset.n=VIEW.n;sc.dataset.mins=x[2];
+      drawSub(sc,slice,key);
     });
   });
 }
@@ -1322,6 +1384,141 @@ function renderTicker(){
 }
 
 /* ========== 導覽與主迴圈 ========== */
+/* ===== 歷史 K 線：讀取 台指期1分K_全部.csv，聚合成 1/5/15/30/60 分與日 K（格式同大廳） ===== */
+const HD={n:0,m:null,o:null,h:null,l:null,c:null,v:null};
+const HCACHE={};
+const HTFS=[['1','1分',1],['5','5分',5],['15','15分',15],['30','30分',30],['60','60分',60],['D','日K',1440]];
+let HTFSEL=new Set(['5']),HSUBSELS=['none','none','none','none'],HPOS=0;
+const HWARM=200;   // 指標暖機用的額外 K 棒數
+function fmtMin(x){return new Date(x*60000).toISOString().slice(0,16).replace('T',' ')}
+let HNAME='';
+async function loadHistFile(file,name){
+  if(!file)return;
+  HNAME=name||file.name||'';
+  const st=document.getElementById('histStatus');
+  st.textContent='讀取中…（檔案較大，請稍候）';
+  await new Promise(r=>setTimeout(r,30));
+  try{
+    const lines=(await file.text()).split('\n');
+    const n=lines.length;
+    const m=new Int32Array(n),o=new Float32Array(n),h=new Float32Array(n),l=new Float32Array(n),c=new Float32Array(n),v=new Int32Array(n);
+    let k=0;
+    for(let j=1;j<n;j++){                       // 第 0 列為標題
+      const s=lines[j];if(s.length<19)continue;
+      const p=s.split(','),t=p[0];
+      // 時間為分鐘結束，往前 1 分鐘視為分鐘開始（與 server.py 一致）
+      m[k]=Math.round(Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10),+t.slice(11,13),+t.slice(14,16))/60000)-1;
+      o[k]=+p[1];h[k]=+p[2];l[k]=+p[3];c[k]=+p[4];v[k]=+p[5];
+      k++;
+    }
+    HD.n=k;HD.m=m.subarray(0,k);HD.o=o.subarray(0,k);HD.h=h.subarray(0,k);HD.l=l.subarray(0,k);HD.c=c.subarray(0,k);HD.v=v.subarray(0,k);
+    for(const key of Object.keys(HCACHE))delete HCACHE[key];
+    HPOS=k-1;
+    const sl=document.getElementById('histSlider');sl.max=String(k-1);sl.value=String(k-1);
+    st.textContent=`${HNAME?HNAME+'｜':''}已載入 ${fmt(k)} 根 1 分 K｜${fmtMin(HD.m[0])} ～ ${fmtMin(HD.m[k-1])}`;
+    histUpdateTime();
+    drawHist();
+  }catch(e){st.textContent='讀取失敗：'+e.message}
+}
+function histCandles(mins){
+  if(HCACHE[mins])return HCACHE[mins];
+  const dayMode=mins===1440,out=[];let cur=null,ck=null;
+  for(let j=0;j<HD.n;j++){
+    const mm=HD.m[j],key=dayMode?Math.floor(mm/1440):Math.floor(mm/mins);
+    if(key!==ck){
+      if(cur)out.push(cur);
+      cur={i:out.length,t:dayMode?key*1440:key*mins,o:HD.o[j],h:HD.h[j],l:HD.l[j],c:HD.c[j],v:HD.v[j]};ck=key;
+    }else{
+      if(HD.h[j]>cur.h)cur.h=HD.h[j];
+      if(HD.l[j]<cur.l)cur.l=HD.l[j];
+      cur.c=HD.c[j];cur.v+=HD.v[j];
+    }
+  }
+  if(cur)out.push(cur);
+  return HCACHE[mins]=out;
+}
+function endIdx(A,minute){   // 回傳不晚於 minute 的最後一根的「結束位置」（不含）
+  let lo=0,hi=A.length-1,ans=-1;
+  while(lo<=hi){const mid=(lo+hi)>>1;if(A[mid].t<=minute){ans=mid;lo=mid+1}else hi=mid-1}
+  return ans+1;
+}
+function histUpdateTime(){const e=document.getElementById('histTime');if(e&&HD.n)e.textContent='顯示至 '+fmtMin(HD.m[HPOS])}
+function histSetPos(idx){HPOS=idx;histUpdateTime();drawHist()}
+function histJumpLatest(){HPOS=HD.n-1;document.getElementById('histSlider').value=String(HPOS);histUpdateTime();drawHist()}
+function histToggleTF(k){if(HTFSEL.has(k)){if(HTFSEL.size>1)HTFSEL.delete(k)}else HTFSEL.add(k);renderHistControls();drawHist()}
+function histToggleIND(k){if(INDSEL.has(k))INDSEL.delete(k);else INDSEL.add(k);drawHist();drawKlines()}
+function histSetSub(i,v){HSUBSELS[i]=v;drawHist()}
+function histSubParams(i){if(HSUBSELS[i]!=='none')openParams(HSUBSELS[i])}
+function renderHistControls(){
+  document.getElementById('hTf').innerHTML=HTFS.map(x=>`<button class="ghost tfbtn ${HTFSEL.has(x[0])?'on':''}" onclick="histToggleTF('${x[0]}')">${x[1]}</button>`).join('');
+  document.getElementById('hInd').innerHTML=IND.map(x=>`<button class="ghost tfbtn ${INDSEL.has(x[0])?'on':''}" onclick="histToggleIND('${x[0]}')"${IPARAM[x[0]]?` ondblclick="openParams('${x[0]}')"`:''}>${x[1]}</button>`).join('');
+  const opts=k=>'<option value="none">無</option>'+SUBGROUPS.map(([label,keys])=>`<optgroup label="${label}">`+(keys.length?keys.map(x=>`<option value="${x}" ${k===x?'selected':''}>${SUBNAME[x]}</option>`).join(''):'<option disabled>尚無指標</option>')+'</optgroup>').join('');
+  document.getElementById('hSubRows').innerHTML=HSUBSELS.map((k,i)=>`<div class="subrow"><span class="note">副圖 ${i+1}</span><select onchange="histSetSub(${i},this.value)">${opts(k)}</select><button class="ghost" onclick="histSubParams(${i})">參數</button></div>`).join('');
+}
+/* ===== 記住檔案：下次開啟頁面自動讀取（Chrome／Edge 電腦版） ===== */
+const FS_OK=typeof window.showOpenFilePicker==='function'&&typeof indexedDB!=='undefined';
+function idbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open('taifex-hist',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function idbGet(k){const db=await idbOpen();return new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+async function idbSet(k,v){const db=await idbOpen();return new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
+function setHistStatus(msg){const e=document.getElementById('histStatus');if(e)e.textContent=msg}
+function histUIInit(){
+  if(!FS_OK){
+    const b=document.getElementById('histPickBtn');if(b)b.style.display='none';
+    setHistStatus('此瀏覽器不支援記住檔案（請用 Chrome 或 Edge 電腦版），仍可使用「選擇檔案」');
+  }
+}
+async function pickHistFile(){            // 選擇檔案並記住
+  try{
+    const [h]=await window.showOpenFilePicker({types:[{description:'CSV',accept:{'text/csv':['.csv']}}]});
+    await idbSet('histHandle',h);
+    await loadHistFile(await h.getFile(),h.name);
+  }catch(e){if(e.name!=='AbortError')setHistStatus('選擇失敗：'+e.message)}
+}
+async function autoLoadHist(){            // 進入歷史頁：有記住的檔案就自動讀取
+  if(!FS_OK||HD.n)return;
+  let h=null;
+  try{h=await idbGet('histHandle')}catch(e){return}
+  if(!h)return;
+  const perm=await h.queryPermission({mode:'read'});
+  if(perm==='granted'){await loadHistFile(await h.getFile(),h.name);return}
+  setHistStatus(`上次的檔案「${h.name}」需要重新授權，請按「載入上次檔案」`);
+  const b=document.getElementById('histResumeBtn');if(b)b.style.display='';
+}
+async function resumeHist(){              // 按一下即可授權並載入（瀏覽器需要使用者操作）
+  try{
+    const h=await idbGet('histHandle');if(!h)return;
+    const perm=await h.requestPermission({mode:'read'});
+    if(perm==='granted'){
+      await loadHistFile(await h.getFile(),h.name);
+      const b=document.getElementById('histResumeBtn');if(b)b.style.display='none';
+    }else setHistStatus('未授權，無法讀取檔案');
+  }catch(e){setHistStatus('載入失敗：'+e.message)}
+}
+function drawHist(){
+  const box=document.getElementById('hklines');
+  if(!box||!HD.n)return;
+  const selTF=HTFS.filter(x=>HTFSEL.has(x[0]));
+  const sig=selTF.map(x=>x[0]).join(',');
+  if(box.dataset.sig!==sig){
+    box.dataset.sig=sig;
+    box.innerHTML=selTF.map(x=>`<div class="kbox"><canvas id="hk_${x[0]}"></canvas>${[0,1,2,3].map(i=>`<canvas class="subc" id="hs_${x[0]}_${i}" style="display:none"></canvas>`).join('')}</div>`).join('');
+  }
+  bindKlines(box);
+  document.querySelectorAll('#hInd button').forEach((b,i)=>b.classList.toggle('on',INDSEL.has(IND[i][0])));
+  const minute=HD.m[HPOS];
+  selTF.forEach(([k,name,mins])=>{
+    const A=histCandles(mins),e=endIdx(A,minute);
+    const slice=A.slice(Math.max(0,e-VIEW.n-HWARM),e);
+    const cv=document.getElementById('hk_'+k);
+    if(cv){cv.dataset.fixedTz='0';cv.dataset.n=VIEW.n;cv.dataset.mins=mins;drawCandle(cv,slice,name)}
+    HSUBSELS.forEach((key,i)=>{
+      const sc=document.getElementById(`hs_${k}_${i}`);if(!sc)return;
+      if(key==='none'){sc.style.display='none';return}
+      sc.style.display='block';sc.dataset.fixedTz='0';sc.dataset.n=VIEW.n;sc.dataset.mins=mins;
+      drawSub(sc,slice,key);
+    });
+  });
+}
 function go(id){
   document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+id));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));
@@ -1335,6 +1532,7 @@ function go(id){
   if(id==='bt')renderBT();
   if(id==='board')renderBoard();
   refresh();
+  if(id==='hist'){renderHistControls();autoLoadHist();drawHist()}
 }
 function refresh(){
   renderTicker();renderLobby();renderBoard();renderBT();renderCmp();renderMarket();renderFolSum();renderQuiz();
@@ -1383,7 +1581,7 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://generating-mumbai-surveys-vision.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://assumes-wallpapers-new-counters.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){
@@ -1404,7 +1602,7 @@ function buildBars(raw){
     if(!g){g={o:x.o,h:x.h,l:x.l,c:x.c,v:x.v,n:1,k};groups.set(k,g)}
     else{g.h=Math.max(g.h,x.h);g.l=Math.min(g.l,x.l);g.c=x.c;g.v+=x.v;g.n++}
   });
-  const bars=[...groups.values()].filter(g=>g.n===5).map((g,j)=>({i:j,t:g.k*5,o:g.o,h:g.h,l:g.l,c:g.c,v:g.v}));
+  const bars=[...groups.values()].map((g,j)=>({i:j,t:g.k*5,o:g.o,h:g.h,l:g.l,c:g.c,v:g.v}));
   return {m1,bars};
 }
 async function fetchReal(days){
@@ -1514,7 +1712,7 @@ function tick(){
   }
 }
 $('#btw').value=String(BT_DEF);
-loadNotify();renderCmpList();renderHOF();renderNotify();newQ();
+loadNotify();renderCmpList();renderHOF();renderNotify();newQ();histUIInit();
 refresh();
 async function tryLoad(){
   try{await loadReal();refresh();setRefresh();

@@ -49,7 +49,7 @@ START = "2020-03-01"        # 歷史資料起始日（台指期最早到 2020/03
 STOP_MB = 400               # 今天流量用到這裡就先停，明天再接著抓
 FOLDER = "台指期1分K"        # 每個月一個 CSV
 MERGED_FILE = "台指期1分K_全部.csv"
-CACHE_SECONDS = 1           # 即時資料快取秒數
+CACHE_SECONDS = 5           # 即時資料快取秒數
 # ==================
 
 app = Flask(__name__)

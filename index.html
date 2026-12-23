@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>台指期 AI 交易大廳</title>
-<meta name="description" content="台指期 AI 交易大廳：16 位策略交易員模擬交易、回測勝率排行與績效比對。模擬行情，非投資建議。">
+<meta name="description" content="台指期 AI 交易大廳：24 位策略交易員模擬交易、回測勝率排行與績效比對。模擬行情，非投資建議。">
 <meta property="og:title" content="台指期 AI 交易大廳">
-<meta property="og:description" content="16 位策略交易員模擬交易台指期，回測勝率排行與績效比對。">
+<meta property="og:description" content="24 位策略交易員模擬交易台指期，回測勝率排行與績效比對。">
 <meta name="robots" content="index,follow">
 <style>
 :root{--bg:#0d1220;--card:#161d2e;--line:#27314a;--txt:#e8edf7;--sub:#8b96b0;--up:#ef4444;--dn:#22c55e;--acc:#f5b942}
@@ -233,7 +233,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
 <body>
 <header>
   <h1>🇹🇼 台指期 AI 交易大廳</h1>
-  <div class="sub">16 位策略交易員・各 NT$1,000,000 模擬資金・TX 每點 200 元・模擬行情，非真實下單，非投資建議</div>
+  <div class="sub">24 位策略交易員・各 NT$1,000,000 模擬資金・TX 每點 200 元・模擬行情，非真實下單，非投資建議</div>
   <div class="tkrow"><div id="ticker"></div><div id="refreshInfo" class="rinfo"></div></div>
   <div id="dataStatus" class="note" style="margin-top:4px"></div>
 </header>
@@ -505,7 +505,7 @@ const hiN=(b,n,i)=>{let m=-Infinity;for(let j=i-n;j<i;j++)m=Math.max(m,b[j].h);r
 const loN=(b,n,i)=>{let m=Infinity;for(let j=i-n;j<i;j++)m=Math.min(m,b[j].l);return m};
 const roc=(b,n,i)=>b[i].c-b[i-n].c;
 
-/* ========== 16 位策略交易員（f 回傳 1 做多 / -1 做空 / 0 空手 / null 維持） ========== */
+/* ========== 24 位策略交易員（f 回傳 1 做多 / -1 做空 / 0 空手 / null 維持） ========== */
 const AVATARS=["data:image/webp;base64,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",
 "data:image/webp;base64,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",
 "data:image/webp;base64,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",
@@ -709,6 +709,266 @@ const S0=[
    if(T.pos!==0||T.fired||!T.setup||!T.volOK)return null;
    // 進場：開盤後 60 分鐘內（12 根 5 分 K）收盤突破 ORH，不追高於此時段之後的突破
    if(s>=3&&s<=12&&c>T.orh){T.fired=true;return 1}
+   return null;
+ }},
+{n:'海龜五十五日系統',e:'🐚',s:'突破',N:20,sizing:true,maxQ:4,d:'海龜五十五日系統：收盤突破前 55 日最高價做多、跌破前 55 日最低價做空，以前 20 日高低點反向突破出場；口數依 N 值（20 日 ATR）與帳戶風險 1% 計算，停損 2N。',
+ f:(b,i,T)=>{
+   const c=b[i].c;
+   if(c>hiN(b,55,i))return 1;
+   if(c<loN(b,55,i))return -1;
+   if(T.pos===1&&c<loN(b,20,i))return 0;
+   if(T.pos===-1&&c>hiN(b,20,i))return 0;
+   return null;
+ }},
+{n:'自動均線 AMA 趨勢',e:'🧭',s:'趨勢',d:'以自動調整均線（KAMA，依效率比自動校準平滑速度）判斷趨勢：拉回守住均線且量能放大、或跌破後站回均線並出現 SK-SD 低檔金叉時做多；收盤跌破均線即出場。',
+ f:(b,i,T)=>{
+   const c=b[i].c,v=b[i].v,n=10;
+   if(T.breakBar===undefined)T.breakBar=-999;
+   // 自動調整均線（KAMA）：效率比 ER 決定平滑速度，快 = 2、慢 = 30
+   const fastSC=2/3,slowSC=2/31;
+   const start=Math.max(n+1,i-200);
+   const amaArr=[];let ama=b[start].c;
+   for(let j=start;j<=i;j++){
+     if(j>start){
+       const dir=Math.abs(b[j].c-b[j-n].c);
+       let vol=0;for(let k=j-n+1;k<=j;k++)vol+=Math.abs(b[k].c-b[k-1].c);
+       const er=vol?dir/vol:0;
+       const sc=(er*(fastSC-slowSC)+slowSC)**2;
+       ama=ama+sc*(b[j].c-ama);
+     }
+     amaArr.push(ama);
+   }
+   const A=j=>amaArr[j-start];
+   const aNow=A(i);
+   // SK-SD（平滑隨機指標）：RSV(9) → SK = 3 期平均 → SD = SK 的 3 期平均
+   const rsv=j=>{let hh=-Infinity,ll=Infinity;for(let k=j-8;k<=j;k++){hh=Math.max(hh,b[k].h);ll=Math.min(ll,b[k].l)}return hh===ll?50:(b[j].c-ll)/(hh-ll)*100};
+   const sk=j=>(rsv(j)+rsv(j-1)+rsv(j-2))/3;
+   const sd=j=>(sk(j)+sk(j-1)+sk(j-2))/3;
+   const skNow=sk(i),sdNow=sd(i),skPrev=sk(i-1),sdPrev=sd(i-1);
+   // 量比（近似 ZVR）：本根量 ÷ 前 20 根平均量
+   let vs=0;for(let k=i-20;k<i;k++)vs+=b[k].v;
+   const ratio=vs?v/(vs/20):0;
+   // 記錄最近一次收盤跌破均線的位置
+   if(c<aNow)T.breakBar=i;
+   // 出場：持多時收盤跌破均線
+   if(T.pos>0&&c<aNow)return 0;
+   if(T.pos!==0)return null;
+   // 守住均線：近 5 根曾回測均線、未收盤跌破，本根量能放大並收盤突破前一根高點
+   let touched=false,noBreak=true;
+   for(let j=i-5;j<=i-1;j++){if(b[j].l<=A(j)*1.001)touched=true;if(b[j].c<A(j))noBreak=false}
+   const hold=c>aNow&&touched&&noBreak&&ratio>=1.5&&c>b[i-1].h;
+   // 跌破後回升：近 15 根內曾跌破均線，本根站回均線，且出現低檔（SK<50）SK 上穿 SD 的金叉
+   const reclaim=c>aNow&&(i-T.breakBar)<=15&&skPrev<=sdPrev&&skNow>sdNow&&skNow<50;
+   if(hold||reclaim)return 1;
+   return null;
+ }},
+{n:'突破整理區',e:'🧱',s:'突破',d:'前 20 盤漲幅 ≥ 2%（前期強勢），且近 10 盤高低區間 ≤ 5% 並逐步收斂；盤中收盤突破整理區高點且量能放大時做多；跌回整理區即出場。',
+ f:(b,i,T)=>{
+   const SES=SESSION,s=i%SES,dayIdx=Math.floor(i/SES);
+   const c=b[i].c,v=b[i].v;
+   const cl=k=>b[k*SES+SES-1].c;
+   const rng=(k0,k1)=>{let hh=-Infinity,ll=Infinity;for(let k=k0;k<k1;k++)for(let j=k*SES;j<k*SES+SES;j++){hh=Math.max(hh,b[j].h);ll=Math.min(ll,b[j].l)}return {hh,ll}};
+   const width=r=>(r.hh-r.ll)/((r.hh+r.ll)/2)*100;
+   // 每盤開始：判斷前期強勢與整理收斂，記錄整理區高點
+   if(s===0){
+     T.fired=false;T.setup=false;T.pivot=null;
+     if(dayIdx>=21){
+       const prev=cl(dayIdx-1),base=cl(dayIdx-21);
+       const strong=(prev-base)/base*100>=2;
+       const w10=width(rng(dayIdx-10,dayIdx)),w5=width(rng(dayIdx-5,dayIdx)),w5p=width(rng(dayIdx-10,dayIdx-5));
+       T.setup=strong&&w10<=5&&w5<w5p;
+       T.pivot=rng(dayIdx-10,dayIdx).hh;
+     }
+   }
+   // 量比：本根量 ÷ 前 20 根平均量
+   let vs=0;for(let k=i-20;k<i;k++)vs+=b[k].v;
+   const ratio=vs?v/(vs/20):0;
+   // 出場：持多時收盤跌回整理區以下（突破失敗）
+   if(T.pos>0&&T.pivot!==null&&c<T.pivot)return 0;
+   if(T.pos!==0||T.fired||!T.setup||T.pivot===null)return null;
+   // 進場：收盤突破整理區高點，且量比 ≥ 1.5
+   if(s>=1&&c>T.pivot&&ratio>=1.5){T.fired=true;return 1}
+   return null;
+ }},
+{n:'20EMA×MACD 三關',e:'🔗',s:'趨勢',d:'三關流程：20EMA 向上且多數收盤在其上（方向）→ 回檔觸及 20EMA 附近（位置）→ MACD 柱狀體收腳轉強，下一根收盤突破訊號K高點做多（動能）；收盤跌破 20EMA 且柱狀體負向擴大即出場。',
+ f:(b,i,T)=>{
+   const c=b[i].c,l=b[i].l;
+   // 同時計算 20EMA 與 MACD（12・26・9）柱狀體，近 150 根為窗口
+   const st=Math.max(30,i-150),a20=2/21;
+   let e12=b[st].c,e26=b[st].c,e20=b[st].c,dea=0;
+   const H=[],E=[];
+   for(let j=st;j<=i;j++){
+     if(j>st){e12+=(2/13)*(b[j].c-e12);e26+=(2/27)*(b[j].c-e26);e20+=a20*(b[j].c-e20)}
+     const d=e12-e26;
+     dea=j===st?d:dea+(2/10)*(d-dea);
+     H.push(d-dea);E.push(e20);
+   }
+   const hh=k=>H[H.length-1-k],ee=k=>E[E.length-1-k];   // k 根前的柱狀體 / EMA
+   // 第一關（方向）：20EMA 向上，近 10 根多數收盤在 20EMA 之上
+   let above=0;for(let k=0;k<10;k++)if(b[i-k].c>ee(k))above++;
+   const trendOK=ee(0)>ee(3)&&above>=7;
+   // 第二關（位置）：近 10 根低點曾觸及 20EMA 附近（0.2% 以內）
+   let low10=Infinity,touched=false;
+   for(let k=0;k<10;k++){low10=Math.min(low10,b[i-k].l);if(b[i-k].l<=ee(k)*1.002)touched=true}
+   // 第三關（發動）：柱狀體由縮短轉為增長（收腳轉強）
+   const turnUp=hh(1)<=hh(2)&&hh(0)>hh(1);
+   // 出場：收盤跌破 20EMA，且柱狀體在負值區並持續下降
+   const weak=c<ee(0)&&hh(0)<0&&hh(0)<hh(1);
+   if(T.pos>0&&weak)return 0;
+   if(T.pos!==0)return null;
+   // 確認：下一根收盤突破訊號K高點進場；突破前跌破回檔低點則取消
+   if(T.sig){
+     if(l<T.sig.pull)T.sig=null;
+     else if(c>T.sig.hi){T.sig=null;return 1}
+   }
+   if(!T.sig&&trendOK&&touched&&turnUp)T.sig={hi:b[i].h,pull:low10};
+   return null;
+ }},
+{n:'丹贊格三把鎖',e:'🔒',s:'突破',d:'三把鎖：型態（前段強勢後受控整理，整理高點為突破線）、SK-SD（整理上半部出現黃金交叉，動能重啟）、ZVR（突破時同時段量能 ≥ 前 10 盤平均的 1.2 倍）三者同時成立，收盤突破整理高點做多；跌回整理高點以下即出場。',
+ f:(b,i,T)=>{
+   const SES=SESSION,s=i%SES,dayIdx=Math.floor(i/SES);
+   const c=b[i].c,l=b[i].l,h=b[i].h;
+   const cl=k=>b[k*SES+SES-1].c;
+   const rng=(k0,k1)=>{let hh=-Infinity,ll=Infinity;for(let k=k0;k<k1;k++)for(let j=k*SES;j<k*SES+SES;j++){hh=Math.max(hh,b[j].h);ll=Math.min(ll,b[j].l)}return {hh,ll}};
+   // 每盤開始：第一把鎖（型態）
+   if(s===0){
+     T.fired=false;T.setup=false;T.pivot=null;T.low=null;T.gold=-999;
+     if(dayIdx>=21){
+       const prev=cl(dayIdx-1),base=cl(dayIdx-21);
+       const strong=(prev-base)/base*100>=3;
+       const r=rng(dayIdx-10,dayIdx);
+       const w=(r.hh-r.ll)/((r.hh+r.ll)/2)*100;
+       T.setup=strong&&w<=6;
+       T.pivot=r.hh;T.low=r.ll;
+     }
+   }
+   // SK-SD（5 分 K）：RSV(9) → SK = 3 期平均 → SD = SK 的 3 期平均
+   const rsv=j=>{let hh=-Infinity,ll=Infinity;for(let k=j-8;k<=j;k++){hh=Math.max(hh,b[k].h);ll=Math.min(ll,b[k].l)}return hh===ll?50:(b[j].c-ll)/(hh-ll)*100};
+   const sk=j=>(rsv(j)+rsv(j-1)+rsv(j-2))/3;
+   const sd=j=>(sk(j)+sk(j-1)+sk(j-2))/3;
+   // 第二把鎖：整理上半部出現黃金交叉（只在整理區內有效）
+   if(T.setup&&T.pivot!==null&&s>=1){
+     const skN=sk(i),sdN=sd(i),skP=sk(i-1),sdP=sd(i-1);
+     const upperHalf=c>=T.low+0.5*(T.pivot-T.low);
+     if(skP<=sdP&&skN>sdN&&upperHalf)T.gold=i;
+   }
+   // 出場：持多時收盤跌回整理高點以下（突破失敗）或跌破整理低點
+   if(T.pos>0&&T.pivot!==null&&(c<T.pivot||c<T.low))return 0;
+   if(T.pos!==0||T.fired||!T.setup||T.pivot===null)return null;
+   // 進場：突破整理高點，且近 12 根內有 SK-SD 黃金交叉，且 ZVR ≥ 1.2
+   if(s>=1&&c>T.pivot&&i-T.gold<=12){
+     // 第三把鎖（ZVR）：本盤累計量 ÷ 前 10 盤同一時間點的平均累計量
+     const dStart=i-s;let cur=0;for(let j=dStart;j<=i;j++)cur+=b[j].v;
+     let avg=0,cnt=0;
+     for(let k=1;k<=10;k++){const st=dStart-k*SES;if(st<0)break;let q=0;for(let j=st;j<=st+s;j++)q+=b[j].v;avg+=q;cnt++}
+     const zvr=cnt?cur/(avg/cnt):0;
+     if(zvr>=1.2){T.fired=true;return 1}
+   }
+   return null;
+ }},
+{n:'CIS 雙均線 2560',e:'📊',s:'趨勢',d:'長均線（25 盤）向上且前一盤收盤在其上為方向；短均線（5 盤）翻揚，且 5 盤均量大於 60 盤均量為節奏與量能條件；盤中收盤突破前一根高點、量能放大（攻擊量）時做多；收盤跌破 25 盤均線即出場。',
+ f:(b,i,T)=>{
+   const SES=SESSION,s=i%SES,dayIdx=Math.floor(i/SES);
+   const c=b[i].c,v=b[i].v;
+   const cl=k=>b[k*SES+SES-1].c;
+   const sessV=k=>{let q=0;for(let j=k*SES;j<k*SES+SES;j++)q+=b[j].v;return q};
+   // 每盤開始：日線（盤）層級的方向與量能條件
+   if(s===0){
+     T.fired=false;T.setup=false;T.ma25=null;
+     if(dayIdx>=61){
+       const ma=(n,end)=>{let q=0;for(let k=end-n;k<end;k++)q+=cl(k);return q/n};
+       const m25=ma(25,dayIdx),m25p=ma(25,dayIdx-1),m5=ma(5,dayIdx),m5p=ma(5,dayIdx-1);
+       const prev=cl(dayIdx-1);
+       let v5=0,v60=0;
+       for(let k=dayIdx-5;k<dayIdx;k++)v5+=sessV(k);
+       for(let k=dayIdx-60;k<dayIdx;k++)v60+=sessV(k);
+       T.setup=m25>m25p&&prev>m25&&m5>m5p&&(v5/5)>(v60/60);
+       T.ma25=m25;
+     }
+   }
+   // 出場：持多時收盤跌破 25 盤均線
+   if(T.pos>0&&T.ma25!==null&&c<T.ma25)return 0;
+   if(T.pos!==0||T.fired||!T.setup||s<2)return null;
+   // 盤中觸發：收盤突破前一根高點，且量比 ≥ 1.2（攻擊量）
+   let vs=0;for(let k=i-20;k<i;k++)vs+=b[k].v;
+   const ratio=vs?v/(vs/20):0;
+   if(c>b[i-1].h&&ratio>=1.2){T.fired=true;return 1}
+   return null;
+ }},
+{n:'SK-SD 順勢發動',e:'🔄',s:'趨勢',d:'順勢再發動：日線（盤）10 盤均線高於 50 盤均線，且前一盤收盤在 10 盤均線之上；回檔使 SK 跌到 30 以下後出現 SK 上穿 SD 的黃金交叉（訊號K），收盤突破訊號K高點做多；收盤跌破 10 盤均線或訊號K低點即出場。',
+ f:(b,i,T)=>{
+   const SES=SESSION,s=i%SES,dayIdx=Math.floor(i/SES);
+   const c=b[i].c,l=b[i].l,h=b[i].h;
+   const cl=k=>b[k*SES+SES-1].c;
+   // 每盤開始：日線（盤）多頭結構
+   if(s===0){
+     T.fired=false;T.setup=false;T.ma10=null;
+     if(dayIdx>=51){
+       const ma=(n,end)=>{let q=0;for(let k=end-n;k<end;k++)q+=cl(k);return q/n};
+       const m10=ma(10,dayIdx),m50=ma(50,dayIdx),prev=cl(dayIdx-1);
+       T.setup=m10>m50&&prev>m10;
+       T.ma10=m10;
+     }
+   }
+   // SK-SD（5 分 K）：RSV(9) → SK = 3 期平均 → SD = SK 的 3 期平均
+   const rsv=j=>{let hh=-Infinity,ll=Infinity;for(let k=j-8;k<=j;k++){hh=Math.max(hh,b[k].h);ll=Math.min(ll,b[k].l)}return hh===ll?50:(b[j].c-ll)/(hh-ll)*100};
+   const sk=j=>(rsv(j)+rsv(j-1)+rsv(j-2))/3;
+   const sd=j=>(sk(j)+sk(j-1)+sk(j-2))/3;
+   // 持多出場：收盤跌破 10 盤均線，或跌破進場時的訊號K低點（止跌失敗）
+   if(T.pos>0){
+     if(T.ma10!==null&&c<T.ma10)return 0;
+     if(T.entryLow!=null&&c<T.entryLow)return 0;
+     return null;
+   }
+   // 確認：收盤突破訊號K高點進場；跌破訊號K低點則取消
+   if(T.sig){
+     if(l<T.sig.low)T.sig=null;
+     else if(c>T.sig.hi&&T.setup&&!T.fired){T.entryLow=T.sig.low;T.sig=null;T.fired=true;return 1}
+   }
+   // 訊號：回檔 SK 曾低於 30（近 12 根內），之後出現 SK 上穿 SD 的黃金交叉
+   if(T.setup&&!T.fired&&!T.sig&&s>=3){
+     const skN=sk(i),sdN=sd(i),skP=sk(i-1),sdP=sd(i-1);
+     let dipped=false;for(let k=0;k<=12;k++)if(sk(i-k)<30){dipped=true;break}
+     if(skP<=sdP&&skN>sdN&&dipped)T.sig={hi:h,low:l};
+   }
+   return null;
+ }},
+{n:'三層出場動能',e:'🎯',s:'突破',d:'動能突破：前 5 盤漲幅 ≥ 1%，盤中收盤突破前 20 根高點且量比 ≥ 1.5 做多。出場三層：失敗（達 2R 前跌破突破K低點）、保本（達 2R 後跌回進場價）、趨勢（收盤跌破 10 盤均線）。',
+ f:(b,i,T)=>{
+   const SES=SESSION,s=i%SES,dayIdx=Math.floor(i/SES);
+   const c=b[i].c,v=b[i].v,l=b[i].l;
+   const cl=k=>b[k*SES+SES-1].c;
+   // 每盤開始：動能條件與 10 盤均線
+   if(s===0){
+     T.fired=false;T.setup=false;T.ma10=null;
+     if(dayIdx>=11){
+       let s10=0;for(let k=dayIdx-10;k<dayIdx;k++)s10+=cl(k);
+       T.ma10=s10/10;
+       const rise5=(cl(dayIdx-1)-cl(dayIdx-6))/cl(dayIdx-6)*100;
+       T.setup=rise5>=1;
+     }
+   }
+   // 持倉出場
+   if(T.pos>0){
+     const R=T.R||0;
+     if(!T.reached&&T.entryPx!=null&&c>=T.entryPx+2*R)T.reached=true;
+     // 失敗：達 2R 前跌破突破K低點
+     if(!T.reached&&T.failLow!=null&&c<T.failLow)return 0;
+     // 保本：達 2R 後跌回進場價以下
+     if(T.reached&&T.entryPx!=null&&c<T.entryPx)return 0;
+     // 趨勢：收盤跌破 10 盤均線
+     if(T.ma10!==null&&c<T.ma10)return 0;
+     return null;
+   }
+   if(T.fired||!T.setup||s<3)return null;
+   // 進場：收盤突破前 20 根高點，量比 ≥ 1.5
+   let vs=0;for(let k=i-20;k<i;k++)vs+=b[k].v;
+   const ratio=vs?v/(vs/20):0;
+   let hh=-Infinity;for(let k=i-20;k<i;k++)hh=Math.max(hh,b[k].h);
+   if(c>hh&&ratio>=1.5){
+     T.fired=true;T.entryPx=c;T.failLow=l;T.reached=false;T.R=2*atr(b,14,i);
+     return 1;
+   }
    return null;
  }}
 ];
@@ -1338,7 +1598,7 @@ function renderLobby(){
   $('#lobby').className='';
   $('#lobby').innerHTML=ZONES.map(z=>{
     const items=groups[z.key];
-    const body=items.length?`<div class="lgrid">${items.map(cardHTML).join('')}</div>`:'<div class="zone-empty">目前沒有交易員</div>';
+    const body=items.length?`<div class="lgrid">${items.map(x=>cardHTML(x)).join('')}</div>`:'<div class="zone-empty">目前沒有交易員</div>';
     return `<div class="zone ${z.cls}"><div class="zhead"><span>${z.title}</span><small>${z.sub}・${items.length} 位</small></div>${body}</div>`;
   }).join('');
 }
@@ -1471,6 +1731,14 @@ function sendChat(){
 const STOP_TXT='進場後以 2 倍 ATR(14) 設定止損（最少 25 點），價格觸及止損價即出場';
 const TP_TXT='無固定停利；獲利部位依下方的反向訊號或空手條件出場';
 const TRADE_RULES={
+  '三層出場動能':{L:'前 5 盤漲幅 ≥ 1%，盤中收盤突破前 20 根高點且量比 ≥ 1.5 做多',S:'不做空',F:'失敗：達 2R 前跌破突破K低點；保本：達 2R 後跌回進場價以下；趨勢：收盤跌破 10 盤均線。系統無法部分出場，改以保本取代部分停利'},
+  'SK-SD 順勢發動':{L:'日線多頭（10 盤均線 > 50 盤均線，且前一盤收盤在 10 盤均線之上）；回檔 SK 曾低於 30 後出現黃金交叉（訊號K），收盤突破訊號K高點做多',S:'不做空',F:'收盤跌破 10 盤均線或跌破進場時訊號K低點即平倉；停損沿用全站 2 倍 ATR'},
+  'CIS 雙均線 2560':{L:'方向：25 盤均線向上且前一盤收盤在其上；節奏：5 盤均線翻揚；量能：近 5 盤均量 > 近 60 盤均量；盤中收盤突破前一根高點且量比 ≥ 1.2 做多',S:'不做空',F:'收盤跌破 25 盤均線即平倉；停損沿用全站 2 倍 ATR'},
+  '丹贊格三把鎖':{L:'型態：前 20 盤漲幅 ≥ 3% 後近 10 盤整理（高低區間 ≤ 6%）；SK-SD：整理上半部出現黃金交叉（12 根內有效）；ZVR：突破時同時段量能 ≥ 前 10 盤平均 1.2 倍；收盤突破整理高點做多',S:'不做空',F:'收盤跌回整理高點以下（突破失敗）或跌破整理低點即平倉；停損沿用全站 2 倍 ATR'},
+  '20EMA×MACD 三關':{L:'方向：20EMA 向上且近 10 根多數收盤在其上；位置：近 10 根低點曾觸及 20EMA 附近；動能：MACD 柱狀體收腳轉強，下一根收盤突破訊號K高點做多',S:'不做空',F:'收盤跌破 20EMA 且柱狀體負向持續擴大即平倉；突破前跌破回檔低點則取消訊號；停損沿用全站 2 倍 ATR'},
+  '突破整理區':{L:'前 20 盤漲幅 ≥ 2%，近 10 盤高低區間 ≤ 5% 且逐步收斂；盤中收盤突破整理區高點，量比 ≥ 1.5 時做多',S:'不做空',F:'收盤跌回整理區高點以下即平倉（突破失敗）；停損沿用全站 2 倍 ATR'},
+  '自動均線 AMA 趨勢':{L:'守住均線：近 5 根曾回測 KAMA 未收盤跌破，本根量比 ≥ 1.5 且收盤突破前一根高點；跌破後回升：近 15 根內曾跌破，本根站回 KAMA，且 SK 在 50 以下上穿 SD',S:'不做空',F:'收盤跌破自動調整均線（KAMA）即平倉；停損沿用全站 2 倍 ATR'},
+  '海龜五十五日系統':{L:'收盤突破前 55 日最高價做多',S:'收盤跌破前 55 日最低價做空',F:'多單收盤跌破前 20 日最低價出場；空單收盤突破前 20 日最高價出場。口數依 N 值（20 日 ATR）與帳戶風險 1% 計算，上限 4 口；停損 2N。未實作加碼規則'},
   'EP 跳空突破':{L:'盤前向上跳空 ≥ 0.5%，前 20 盤橫盤（高低區間 ≤ 8%），開盤 15 分鐘量能 ≥ 前 10 盤日均量；開盤後 60 分鐘內收盤突破第一根 5 分 K 高點（ORH）做多',S:'不做空',F:'收盤跌破前 10 盤收盤均線（10MA）即平倉；停損沿用全站 2 倍 ATR'},
   '海龜部位交易員':{L:'收盤突破前 20 日最高價做多',S:'收盤跌破前 20 日最低價做空',F:'多單收盤跌破前 10 日最低價出場；空單收盤突破前 10 日最高價出場。口數 = 基準資金 × 1% ÷ (N × 每點價值)，上限 4 口；停損 2N'},
   'VWAP 波段多單':{L:'日線多頭（10 盤均線 > 20 盤均線，前一盤收盤在 10 盤均線之上）；盤中近 6 根有 4 根收在 VWAP 之上；拉回觸及 VWAP 後收在 VWAP 之上，待收盤突破該根 K 棒高點',S:'不做空',F:'持多時收盤跌破 VWAP 即平倉；拉回低點被跌破則取消訊號；停損沿用全站 2 倍 ATR'},
@@ -1962,12 +2230,12 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://rec-connectivity-ones-planned.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://tune-dental-conclusions-elementary.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){
   const e=document.getElementById('refreshInfo');if(!e)return;
-  e.textContent=!REAL_ON?'讀取中…':(inTradingHours()?'每 1 秒更新':'非交易時段｜只取一次');
+  e.textContent=!REAL_ON?'讀取中…':(inTradingHours()?'每 5 秒更新':'非交易時段｜只取一次');
 }
 function stepAll(i,c){
   const prev=TR.map(t=>t.pos);
@@ -2110,8 +2378,8 @@ async function tryLoad(){
     if(paused)return;
     setRefresh();
     if(REAL_ON){tick();return}
-    if(++retryN%10===0)tryLoad();      // 連線失敗時每 10 秒重試一次
-  },1000);
+    if(++retryN%2===0)tryLoad();       // 連線失敗時約每 10 秒重試一次
+  },5000);
 })();
 setInterval(wander,2800);
 </script>

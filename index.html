@@ -249,6 +249,7 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
   <button data-t="notify" onclick="go('notify')">⚙️ 交易員管理</button>
   <button data-t="hof" onclick="go('hof')">殿堂・行事曆</button>
   <button data-t="hist" onclick="go('hist')">歷史交易回測</button>
+  <button data-t="stock" onclick="go('stock')">台股歷史交易回測</button>
 </nav>
 
 <main>
@@ -427,6 +428,54 @@ input,select{background:#0d1220;color:var(--txt);border:1px solid var(--line);bo
     </div>
     <div class="note">區間切點：週區間為每週一 00:00，其他區間為每月結算日（第三個週三）13:30。月、季、年以台指期起始日 2020-03-02 為基準；週、兩年、四年（區間報酬與區間勝率）以目前最近的結算日往回推算。各交易員在整段回測中連續運作，依出場時間歸入區間。</div>
     <div class="wrap" id="hPer"></div>
+  </section>
+  <section id="s-stock" class="sec">
+    <h2>📚 台股歷史 K 線（任一股票 1 分 K CSV，格式同台指期：時間,開盤,最高,最低,收盤,成交量）</h2>
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn" id="stockPickBtn" onclick="pickStockFile()">📂 選擇並記住檔案</button>
+      <button class="ghost" id="stockResumeBtn" style="display:none" onclick="resumeStock()">載入上次檔案</button>
+      <input type="file" id="stockFile" accept=".csv,text/csv" onchange="loadStockFile(this.files[0],this.files[0]&&this.files[0].name)">
+      <span id="stockStatus" class="note">請選擇股票的 1 分 K CSV（例如 台積電1分K.csv，選擇後會記住，下次自動讀取）</span>
+    </div>
+    <div class="box">
+      <div class="row"><b id="stockTime">—</b><button class="ghost" onclick="stockJumpLatest()">回到最新</button></div>
+      <input type="range" id="stockSlider" min="0" max="0" value="0" style="width:100%" oninput="stockSetPos(+this.value)">
+      <div class="note">拖曳時間軸可查看歷史任一時點的 K 線，圖表格式與大廳相同。</div>
+    </div>
+    <div class="row" style="margin:6px 0;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="ghost" onclick="navStock(-1)">◀ 往前</button><button class="ghost" onclick="navStock(1)">往後 ▶</button><button class="ghost" onclick="stockJumpLatest()">最新</button><button class="ghost" onclick="zoomView(1)">放大</button><button class="ghost" onclick="zoomView(-1)">縮小</button><span class="note">拖曳＝量測區間　滾輪＝左右移動</span></div>
+    <div class="tfrow" id="sTf"></div>
+    <div class="tfrow" id="sInd"></div>
+    <div id="sSubRows"></div>
+    <div id="sklines" class="klines"></div>
+    <h2>交易員大廳（台股回測）</h2>
+    <div class="box">
+      <div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start">
+        <label>開始 <input type="datetime-local" id="sbStart" onchange="sbFromDate()"></label>
+        <label>結束 <input type="datetime-local" id="sbEnd" onchange="sbFromDate()"></label>
+        <button class="btn" onclick="runStockBacktest()">開始回測</button>
+        <label>排序 <select id="sSort" onchange="renderStockLobby()">
+          <option value="ret">報酬率</option><option value="exp">每筆期望值</option>
+          <option value="win">勝率</option><option value="eff">報酬÷最大回撤</option><option value="pf">獲利因子</option><option value="n">筆數</option>
+        </select></label>
+      </div>
+      <div class="note">拖曳滑桿選擇回測範圍（以 5 分 K 計）：</div>
+      <input type="range" id="sbS" min="0" max="0" value="0" oninput="sbFromSlider(event)" style="width:100%">
+      <input type="range" id="sbE" min="0" max="0" value="0" oninput="sbFromSlider(event)" style="width:100%">
+      <div class="note" id="sbRange"></div>
+    </div>
+    <div class="note" id="sLobbyNote">請先載入 CSV，設定範圍後按「開始回測」。</div>
+    <div id="sLobby"></div>
+    <h2>指標排行（台股回測）</h2>
+    <div id="mBoardStock"></div>
+    <h2>區間績效對比</h2>
+    <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap">
+      <label>區間 <select id="sPerType" onchange="SPER_TYPE=this.value;renderStockPeriodTable()">
+        <option value="week">週</option><option value="month" selected>月</option><option value="quarter">季</option>
+        <option value="year">年</option><option value="y2">兩年</option><option value="y4">四年</option>
+      </select></label>
+    </div>
+    <div class="note">區間切點：週區間為每週一 00:00，其他區間為每月結算日（第三個週三）13:30。月、季、年以載入資料的起始日為基準；週、兩年、四年（區間報酬與區間勝率）以目前最近的結算日往回推算。各交易員在整段回測中連續運作，依出場時間歸入區間。</div>
+    <div class="wrap" id="sPer"></div>
   </section>
   <section id="s-hof" class="sec">
     <h2>歷屆冠軍榜</h2>
@@ -1356,12 +1405,19 @@ Object.assign(SUBF,{
 /* ===== 視窗移動與縮放（大廳與歷史共用） ===== */
 const VIEW={n:60,liveAnchor:null};   // n：顯示根數；liveAnchor：null=最新，否則為顯示到的 K 棒時間（分鐘）
 function histIndexAtOrBefore(minute){let lo=0,hi=HD.n-1,ans=0;while(lo<=hi){const mid=(lo+hi)>>1;if(HD.m[mid]<=minute){ans=mid;lo=mid+1}else hi=mid-1}return ans}
+function stockIndexAtOrBefore(minute){let lo=0,hi=SD.n-1,ans=0;while(lo<=hi){const mid=(lo+hi)>>1;if(SD.m[mid]<=minute){ans=mid;lo=mid+1}else hi=mid-1}return ans}
 function panView(mode,mins,bars){
   if(mode==='live'){
     const A=series(mins);if(!A.length)return;
     let e=VIEW.liveAnchor==null?A.length:endIdx(A,VIEW.liveAnchor);
     e=Math.min(A.length,Math.max(Math.min(VIEW.n,A.length),e+bars));
     VIEW.liveAnchor=e>=A.length?null:A[e-1].t;
+  }else if(mode==='stock'){
+    if(!SD.n)return;
+    const target=SD.m[SPOS]+bars*mins;
+    SPOS=stockIndexAtOrBefore(Math.min(SD.m[SD.n-1],Math.max(SD.m[0],target)));
+    stockUpdateTime();
+    const sl=document.getElementById('stockSlider');if(sl)sl.value=String(SPOS);
   }else{
     if(!HD.n)return;
     const target=HD.m[HPOS]+bars*mins;
@@ -1373,7 +1429,8 @@ function panView(mode,mins,bars){
 function navLive(dir){const f=TFS.find(x=>TFSEL.has(x[0]))||TFS[1];panView('live',f[2],dir*Math.max(1,Math.round(VIEW.n/4)));drawKlines()}
 function navLiveLatest(){VIEW.liveAnchor=null;drawKlines()}
 function navHist(dir){const f=HTFS.find(x=>HTFSEL.has(x[0]))||HTFS[1];panView('hist',f[2],dir*Math.max(1,Math.round(VIEW.n/4)));drawHist()}
-function zoomView(dir){VIEW.n=dir>0?Math.max(20,Math.round(VIEW.n*0.75)):Math.min(300,Math.round(VIEW.n*1.33));drawKlines();drawHist()}
+function navStock(dir){const f=HTFS.find(x=>STFSEL.has(x[0]))||HTFS[1];panView('stock',f[2],dir*Math.max(1,Math.round(VIEW.n/4)));drawStock()}
+function zoomView(dir){VIEW.n=dir>0?Math.max(20,Math.round(VIEW.n*0.75)):Math.min(300,Math.round(VIEW.n*1.33));drawKlines();drawHist();drawStock()}
 function renderSubSel(){
   const opts=k=>'<option value="none">無</option>'+SUBGROUPS.map(([label,keys])=>`<optgroup label="${label}">`+(keys.length?keys.map(x=>`<option value="${x}" ${k===x?'selected':''}>${SUBNAME[x]}</option>`).join(''):'<option disabled>尚無指標</option>')+'</optgroup>').join('');
   $('#subRows').innerHTML=SUBSELS.map((k,i)=>`<div class="subrow"><span class="note">副圖 ${i+1}</span><select id="subSel${i}" onchange="setSub(${i},this.value)">${opts(k)}</select><button class="ghost" onclick="openSubParams(${i})">參數</button></div>`).join('');
@@ -2098,7 +2155,7 @@ function renderPeriodTable(){
     <div class="ptab-wrap"><table class="ptab"><thead><tr><th class="fx hd">交易員</th>${head(pr.P2)}<th class="rx hd">合計勝率</th><th class="rx2 hd">筆數</th></tr></thead><tbody>${wrRows}</tbody></table></div>`;
 }
 function openT(k,mode='live'){
-  const t=(mode==='hist'?HTR:TR)[k],s=t.stats(),b=t.bt;
+  const t=(mode==='hist'?HTR:mode==='stock'?STR:TR)[k],s=t.stats(),b=t.bt;
   const rows=t.trades.slice(-15).reverse().map(x=>`<tr><td>${x.d>0?'多':'空'}</td><td>${fmt(x.en)}</td><td>${fmt(x.ex)}</td><td class="${cls(x.pnl)}">${fmt(x.pnl)}</td><td>${x.why}</td></tr>`).join('')||'<tr><td colspan="5">尚無成交</td></tr>';
   $('#mbody').innerHTML=`<div class="em">${avHTML(t,'bigimg')}</div><h2>${t.d.n} <span class="tag">${t.d.s}</span></h2><p class="sm">${t.d.d}</p>
   ${ruleHTML(t)}
@@ -2123,9 +2180,9 @@ function openT(k,mode='live'){
   <button class="btn" onclick="askT(${k},'${mode}')">向 ${t.d.n} 提問</button>`;
   $('#modal').classList.remove('hide');
   drawEq($('#mEq'),[{color:'#f5b942',t0:t.t0||0,eq:t.eq}]);
-  drawTraderChart($('#mK'),t,mode==='hist'?HCANDLES:null);
+  drawTraderChart($('#mK'),t,mode==='hist'?HCANDLES:mode==='stock'?SCANDLES:null);
 }
-function askT(k,mode='live'){const t=(mode==='hist'?HTR:TR)[k];$('#askBox').innerHTML=`<b>${t.d.n}：</b>${replyFor(t)}`}
+function askT(k,mode='live'){const t=(mode==='hist'?HTR:mode==='stock'?STR:TR)[k];$('#askBox').innerHTML=`<b>${t.d.n}：</b>${replyFor(t)}`}
 function closeM(){$('#modal').classList.add('hide')}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeM()});
 
@@ -2308,6 +2365,241 @@ function drawHist(){
     });
   });
 }
+/* ===== 台股歷史 K 線：讀取任一股票 1 分 K CSV（格式同台指期），聚合成 1/5/15/30/60 分與日 K ===== */
+const SD={n:0,m:null,o:null,h:null,l:null,c:null,v:null};
+const SCACHE={};
+let STFSEL=new Set(['5']),SSUBSELS=['none','none','none','none'],SPOS=0;
+let SNAME='';
+async function loadStockFile(file,name){
+  if(!file)return;
+  SNAME=name||file.name||'';
+  const st=document.getElementById('stockStatus');
+  st.textContent='讀取中…（檔案較大，請稍候）';
+  await new Promise(r=>setTimeout(r,30));
+  try{
+    const lines=(await file.text()).split('\n');
+    const n=lines.length;
+    const m=new Int32Array(n),o=new Float32Array(n),h=new Float32Array(n),l=new Float32Array(n),c=new Float32Array(n),v=new Int32Array(n);
+    let k=0;
+    for(let j=1;j<n;j++){                       // 第 0 列為標題
+      const s=lines[j];if(s.length<19)continue;
+      const p=s.split(','),t=p[0];
+      // 時間為分鐘結束，往前 1 分鐘視為分鐘開始（與 server.py 一致）
+      m[k]=Math.round(Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10),+t.slice(11,13),+t.slice(14,16))/60000)-1;
+      o[k]=+p[1];h[k]=+p[2];l[k]=+p[3];c[k]=+p[4];v[k]=+p[5];
+      k++;
+    }
+    SD.n=k;SD.m=m.subarray(0,k);SD.o=o.subarray(0,k);SD.h=h.subarray(0,k);SD.l=l.subarray(0,k);SD.c=c.subarray(0,k);SD.v=v.subarray(0,k);
+    for(const key of Object.keys(SCACHE))delete SCACHE[key];
+    SPOS=k-1;
+    const sl=document.getElementById('stockSlider');sl.max=String(k-1);sl.value=String(k-1);
+    st.textContent=`${SNAME?SNAME+'｜':''}已載入 ${fmt(k)} 根 1 分 K｜${fmtMin(SD.m[0])} ～ ${fmtMin(SD.m[k-1])}`;
+    stockUpdateTime();
+    drawStock();
+    sbInit();
+    renderStockLobby();
+  }catch(e){st.textContent='讀取失敗：'+e.message}
+}
+function stockCandles(mins){
+  if(SCACHE[mins])return SCACHE[mins];
+  const dayMode=mins===1440,out=[];let cur=null,ck=null;
+  for(let j=0;j<SD.n;j++){
+    const mm=SD.m[j],key=dayMode?Math.floor(mm/1440):Math.floor(mm/mins);
+    if(key!==ck){
+      if(cur)out.push(cur);
+      cur={i:out.length,t:dayMode?key*1440:key*mins,o:SD.o[j],h:SD.h[j],l:SD.l[j],c:SD.c[j],v:SD.v[j]};ck=key;
+    }else{
+      if(SD.h[j]>cur.h)cur.h=SD.h[j];
+      if(SD.l[j]<cur.l)cur.l=SD.l[j];
+      cur.c=SD.c[j];cur.v+=SD.v[j];
+    }
+  }
+  if(cur)out.push(cur);
+  return SCACHE[mins]=out;
+}
+function stockUpdateTime(){const e=document.getElementById('stockTime');if(e&&SD.n)e.textContent='顯示至 '+fmtMin(SD.m[SPOS])}
+function stockSetPos(idx){SPOS=idx;stockUpdateTime();drawStock()}
+function stockJumpLatest(){SPOS=SD.n-1;document.getElementById('stockSlider').value=String(SPOS);stockUpdateTime();drawStock()}
+function stockToggleTF(k){if(STFSEL.has(k)){if(STFSEL.size>1)STFSEL.delete(k)}else STFSEL.add(k);renderStockControls();drawStock()}
+function stockToggleIND(k){if(INDSEL.has(k))INDSEL.delete(k);else INDSEL.add(k);drawStock();drawKlines();drawHist()}
+function stockSetSub(i,v){SSUBSELS[i]=v;drawStock()}
+function stockSubParams(i){if(SSUBSELS[i]!=='none')openParams(SSUBSELS[i])}
+function renderStockControls(){
+  document.getElementById('sTf').innerHTML=HTFS.map(x=>`<button class="ghost tfbtn ${STFSEL.has(x[0])?'on':''}" onclick="stockToggleTF('${x[0]}')">${x[1]}</button>`).join('');
+  document.getElementById('sInd').innerHTML=IND.map(x=>`<button class="ghost tfbtn ${INDSEL.has(x[0])?'on':''}" onclick="stockToggleIND('${x[0]}')"${IPARAM[x[0]]?` ondblclick="openParams('${x[0]}')"`:''}>${x[1]}</button>`).join('');
+  const opts=k=>'<option value="none">無</option>'+SUBGROUPS.map(([label,keys])=>`<optgroup label="${label}">`+(keys.length?keys.map(x=>`<option value="${x}" ${k===x?'selected':''}>${SUBNAME[x]}</option>`).join(''):'<option disabled>尚無指標</option>')+'</optgroup>').join('');
+  document.getElementById('sSubRows').innerHTML=SSUBSELS.map((k,i)=>`<div class="subrow"><span class="note">副圖 ${i+1}</span><select onchange="stockSetSub(${i},this.value)">${opts(k)}</select><button class="ghost" onclick="stockSubParams(${i})">參數</button></div>`).join('');
+}
+/* ===== 記住檔案：下次開啟頁面自動讀取（Chrome／Edge 電腦版，共用歷史頁的 IndexedDB，鍵名不同） ===== */
+function setStockStatus(msg){const e=document.getElementById('stockStatus');if(e)e.textContent=msg}
+function stockUIInit(){
+  if(!FS_OK){
+    const b=document.getElementById('stockPickBtn');if(b)b.style.display='none';
+    setStockStatus('此瀏覽器不支援記住檔案（請用 Chrome 或 Edge 電腦版），仍可使用「選擇檔案」');
+  }
+}
+async function pickStockFile(){            // 選擇檔案並記住
+  try{
+    const [h]=await window.showOpenFilePicker({types:[{description:'CSV',accept:{'text/csv':['.csv']}}]});
+    await idbSet('stockHandle',h);
+    await loadStockFile(await h.getFile(),h.name);
+  }catch(e){if(e.name!=='AbortError')setStockStatus('選擇失敗：'+e.message)}
+}
+async function autoLoadStock(){            // 進入台股頁：有記住的檔案就自動讀取
+  if(!FS_OK||SD.n)return;
+  let h=null;
+  try{h=await idbGet('stockHandle')}catch(e){return}
+  if(!h)return;
+  const perm=await h.queryPermission({mode:'read'});
+  if(perm==='granted'){await loadStockFile(await h.getFile(),h.name);return}
+  setStockStatus(`上次的檔案「${h.name}」需要重新授權，請按「載入上次檔案」`);
+  const b=document.getElementById('stockResumeBtn');if(b)b.style.display='';
+}
+async function resumeStock(){              // 按一下即可授權並載入（瀏覽器需要使用者操作）
+  try{
+    const h=await idbGet('stockHandle');if(!h)return;
+    const perm=await h.requestPermission({mode:'read'});
+    if(perm==='granted'){
+      await loadStockFile(await h.getFile(),h.name);
+      const b=document.getElementById('stockResumeBtn');if(b)b.style.display='none';
+    }else setStockStatus('未授權，無法讀取檔案');
+  }catch(e){setStockStatus('載入失敗：'+e.message)}
+}
+function drawStock(){
+  const box=document.getElementById('sklines');
+  if(!box||!SD.n)return;
+  const selTF=HTFS.filter(x=>STFSEL.has(x[0]));
+  const sig=selTF.map(x=>x[0]).join(',');
+  if(box.dataset.sig!==sig){
+    box.dataset.sig=sig;
+    box.innerHTML=selTF.map(x=>`<div class="kbox"><canvas id="sk_${x[0]}"></canvas>${[0,1,2,3].map(i=>`<canvas class="subc" id="ss_${x[0]}_${i}" style="display:none"></canvas>`).join('')}</div>`).join('');
+  }
+  bindKlines(box);
+  document.querySelectorAll('#sInd button').forEach((b,i)=>b.classList.toggle('on',INDSEL.has(IND[i][0])));
+  const minute=SD.m[SPOS];
+  selTF.forEach(([k,name,mins])=>{
+    const A=stockCandles(mins),e=endIdx(A,minute);
+    const slice=A.slice(Math.max(0,e-VIEW.n-HWARM),e);
+    const cv=document.getElementById('sk_'+k);
+    if(cv){cv.dataset.fixedTz='0';cv.dataset.n=VIEW.n;cv.dataset.mins=mins;drawCandle(cv,slice,name)}
+    SSUBSELS.forEach((key,i)=>{
+      const sc=document.getElementById(`ss_${k}_${i}`);if(!sc)return;
+      if(key==='none'){sc.style.display='none';return}
+      sc.style.display='block';sc.dataset.fixedTz='0';sc.dataset.n=VIEW.n;sc.dataset.mins=mins;
+      drawSub(sc,slice,key);
+    });
+  });
+}
+/* ===== 台股回測範圍（日期＋滑桿，與歷史頁的 HB 相同邏輯） ===== */
+let SB={A:null,s:0,e:0};
+let SBT_RUNNING=false;
+let STR=[],SCANDLES=null;
+function sbSyncUI(){
+  const A=SB.A;if(!A||!A.length)return;
+  document.getElementById('sbStart').value=minuteToLocalInput(A[SB.s].t);
+  document.getElementById('sbEnd').value=minuteToLocalInput(A[SB.e].t);
+  document.getElementById('sbS').value=SB.s;document.getElementById('sbE').value=SB.e;
+  document.getElementById('sbRange').textContent=`已選 ${fmt(SB.e-SB.s+1)} 根 5 分 K｜${fmtMin(A[SB.s].t)} ～ ${fmtMin(A[SB.e].t)}`;
+}
+function sbInit(){
+  SB.A=stockCandles(5);const n=SB.A.length;if(!n)return;
+  SB.s=0;SB.e=n-1;
+  const S=document.getElementById('sbS'),E=document.getElementById('sbE');
+  S.max=E.max=String(n-1);
+  sbSyncUI();
+}
+function sbFromSlider(ev){
+  const A=SB.A;if(!A)return;
+  let s=+document.getElementById('sbS').value,e=+document.getElementById('sbE').value;
+  if(s>e){if(ev&&ev.target.id==='sbS')s=e;else e=s}
+  SB.s=s;SB.e=e;sbSyncUI();
+}
+function sbFromDate(){
+  const A=SB.A;if(!A)return;
+  const sv=document.getElementById('sbStart').value,ev=document.getElementById('sbEnd').value;
+  if(!sv||!ev)return;
+  let s=hbIdxAtOrAfter(A,localInputToMinute(sv));
+  let e=hbIdxAtOrAfter(A,localInputToMinute(ev)+1)-1;
+  s=Math.max(0,Math.min(A.length-1,s));e=Math.max(0,Math.min(A.length-1,e));
+  if(e<s)e=s;
+  SB.s=s;SB.e=e;sbSyncUI();
+}
+async function runStockBacktest(){
+  if(!SD.n||SBT_RUNNING)return;
+  if(!SB.A)sbInit();
+  SBT_RUNNING=true;
+  const note=document.getElementById('sLobbyNote');
+  try{
+    const B=SB.A.slice(SB.s,SB.e+1);
+    SCANDLES=B;
+    const res=[];
+    for(let k=0;k<TR.length;k++){
+      note.textContent=`回測中 ${k+1}/${TR.length}（${fmt(B.length)} 根 5 分 K）…`;
+      await new Promise(r=>setTimeout(r,0));          // 讓瀏覽器保持回應
+      const t=new Trader(TR[k].d);t.k=k;t.B=B;
+      for(let i=WARM;i<B.length;i++)t.step(i);
+      t.bt=t.stats();res.push(t);
+    }
+    STR=res;
+    note.textContent=`回測區間：${fmtMin(B[0].t)} ～ ${fmtMin(B[B.length-1].t)}，共 ${fmt(B.length)} 根 5 分 K。點卡片查看持倉與績效。`;
+    renderStockLobby();
+    renderStockPeriodTable();
+    renderMetricStock();
+  }finally{SBT_RUNNING=false}
+}
+function renderStockLobby(){
+  const el=document.getElementById('sLobby');if(!el)return;
+  if(!STR.length){el.innerHTML='';return}
+  const key=document.getElementById('sSort').value;
+  const all=STR.map(t=>({t,s:t.stats()}));
+  const byRet=[...all].sort((a,b)=>b.s.ret-a.s.ret);
+  const n=byRet.length,q=Math.ceil(n*0.25);
+  const zoneOf=i=>i<q?'champ':(i>=n-q?'slack':'effort');
+  const groups={champ:[],effort:[],slack:[]};
+  byRet.forEach((x,i)=>groups[zoneOf(i)].push({...x,rank:i+1}));   // 名次以報酬排序
+  Object.values(groups).forEach(g=>g.sort((a,b)=>b.s[key]-a.s[key]));
+  el.innerHTML=HZONES.map(z=>{
+    const items=groups[z.key];
+    const body=items.length?`<div class="lgrid">${items.map(x=>cardHTML(x,'openStockT')).join('')}</div>`:'<div class="zone-empty">目前沒有交易員</div>';
+    return `<div class="zone ${z.cls}"><div class="zhead"><span>${z.title}</span><small>${z.sub}・${items.length} 位</small></div>${body}</div>`;
+  }).join('');
+}
+function openStockT(k){openT(k,'stock')}
+/* ===== 台股區間績效對比（共用 periodBoundaries／settleMinute，資料來源改為 STR/SCANDLES） ===== */
+let SPER_TYPE='month';
+function stockPeriodStats(){
+  if(!STR.length||!SCANDLES||!SCANDLES.length)return null;
+  const rs=SCANDLES[0].t,re=SCANDLES[SCANDLES.length-1].t+5;
+  const latestRet=['week','y2','y4'].includes(SPER_TYPE);
+  const P=periodBoundaries(SPER_TYPE,rs,re,latestRet);
+  const P2=periodBoundaries(SPER_TYPE,rs,re,true);
+  const calc=(PP,t)=>PP.map(p=>{
+    const tr=t.trades.filter(x=>x.tOut>=p.s&&x.tOut<p.e);
+    const pnl=tr.reduce((a,x)=>a+x.pnl,0),w=tr.filter(x=>x.pnl>0).length;
+    return {pnl,ret:pnl/CAP*100,n:tr.length,w,wr:tr.length?w/tr.length*100:null};
+  });
+  const rows=STR.map(t=>{
+    const per=calc(P,t),perW=calc(P2,t);
+    const total=per.reduce((a,x)=>a+x.ret,0);
+    const wins=per.filter(x=>x.n>0&&x.ret>0).length;
+    const totN=perW.reduce((a,x)=>a+x.n,0),totW=perW.reduce((a,x)=>a+x.w,0);
+    return {t,per,perW,total,wins,totN,wrTotal:totN?totW/totN*100:null};
+  }).sort((a,b)=>b.total-a.total);
+  return {P,P2,rows};
+}
+function renderStockPeriodTable(){
+  const el=document.getElementById('sPer');if(!el)return;
+  const pr=stockPeriodStats();
+  if(!pr){el.innerHTML='<div class="note">請先執行「開始回測」。</div>';return}
+  const head=PP=>PP.map(p=>`<th class="hd" title="${fmtMin(p.s)} ～ ${fmtMin(p.e)}">${fmtMin(p.s).slice(2,10)}</th>`).join('');
+  const retRows=pr.rows.map(r=>`<tr><td class="fx">${r.t.d.e} ${r.t.d.n}</td>${r.per.map(x=>`<td class="${x.n?cls(x.ret):''}">${x.n?pct(x.ret):'—'}</td>`).join('')}<td class="rx ${cls(r.total)}"><b>${pct(r.total)}</b></td><td class="rx2">${r.wins}</td></tr>`).join('');
+  const wrRows=pr.rows.map(r=>`<tr><td class="fx">${r.t.d.e} ${r.t.d.n}</td>${r.perW.map(x=>`<td>${x.wr==null?'—':x.wr.toFixed(0)+'%'}</td>`).join('')}<td class="rx"><b>${r.wrTotal==null?'—':r.wrTotal.toFixed(1)+'%'}</b></td><td class="rx2">${r.totN}</td></tr>`).join('');
+  el.innerHTML=`
+    <div class="note" style="margin:4px 0">區間報酬（月、季、年以載入資料的起始日為基準；週、兩年、四年以最近結算日往回推算，左右滑動）</div>
+    <div class="ptab-wrap"><table class="ptab"><thead><tr><th class="fx hd">交易員</th>${head(pr.P)}<th class="rx hd">合計</th><th class="rx2 hd">勝期</th></tr></thead><tbody>${retRows}</tbody></table></div>
+    <div class="note" style="margin:10px 0 4px">區間勝率（以最近結算日往回推算，左右滑動）</div>
+    <div class="ptab-wrap"><table class="ptab"><thead><tr><th class="fx hd">交易員</th>${head(pr.P2)}<th class="rx hd">合計勝率</th><th class="rx2 hd">筆數</th></tr></thead><tbody>${wrRows}</tbody></table></div>`;
+}
 function go(id){
   document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+id));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));
@@ -2322,6 +2614,7 @@ function go(id){
   if(id==='board')renderBoard();
   refresh();
   if(id==='hist'){renderHistControls();autoLoadHist();drawHist()}
+  if(id==='stock'){renderStockControls();autoLoadStock();drawStock()}
 }
 /* ===== 指標排行：期望值、獲利因子、最大回撤、報酬÷最大回撤 各自一張排行 ===== */
 function renderMetricBoards(elId,items){
@@ -2343,6 +2636,7 @@ function renderMetricBoards(elId,items){
 function renderMetricLive(){renderMetricBoards('mBoardLive',TR.map(t=>({name:t.d.n,emoji:t.d.e,s:t.stats()})))}
 function renderMetricBT(){renderMetricBoards('mBoardBT',TR.map(t=>({name:t.d.n,emoji:t.d.e,s:t.bt})))}
 function renderMetricHist(){renderMetricBoards('mBoardHist',HTR.map(t=>({name:t.d.n,emoji:t.d.e,s:t.stats()})))}
+function renderMetricStock(){renderMetricBoards('mBoardStock',STR.map(t=>({name:t.d.n,emoji:t.d.e,s:t.stats()})))}
 function refresh(){
   renderTicker();renderLobby();renderBoard();renderBT();renderMetricLive();renderMetricBT();renderCmp();renderMarket();renderFolSum();renderQuiz();
   if(document.querySelector('#s-notify').classList.contains('on'))renderNotify();
@@ -2390,7 +2684,7 @@ function notifyLine(t, prev, px) {
     .catch(e => console.error('TG 推播失敗:', e));
 }
 /* ===== 真實資料（永豐金 Shioaji，經 server.py 提供 1 分 K） ===== */
-const REAL_API={url:'https://phpbb-mating-whilst-tion.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
+const REAL_API={url:'https://mask-lists-detection-evaluated.trycloudflare.com/kbars'};   // 例如 'http://你的主機:8000/kbars'；留空則使用模擬行情
 let REAL_ON=false,LAST_STEP=-1,REAL_BUSY=false;
 function setStatus(msg){const e=document.getElementById('dataStatus');if(e)e.textContent=msg}
 function setRefresh(){
